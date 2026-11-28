@@ -11,7 +11,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "0acd47a1b0c69ec2b48211b3589acbeeb4bff1716d6475b564d56f28bb2a00e1"
+      "sha256": "fe3f3f8a37e61d4b226fae63623b21a79b398cf127f46108eb7d1feaf798673d"
     },
     {
       "path": "Setup.cmd",
@@ -19,7 +19,7 @@
     },
     {
       "path": "setup.ps1",
-      "sha256": "376763e8a03795394d0607bb5f793b4b03afdda0b70e575c80389a47dfd38482"
+      "sha256": "9f7d5fab67f277d506a272b2627c98d25deb7526e8e9c4e48cf0388db3cc107e"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -571,7 +571,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "e2de5cf046cc1f39b4705177e0252da7d3bec2c118b716233d1cbe42b1b8f84d"
+      "sha256": "0629a409e0d835857f00227bf340c839043d60271122744f71a67170f0c700be"
     },
     {
       "path": "tools/build_support.py",
@@ -607,7 +607,7 @@
     },
     {
       "path": "tools/setup_support.ps1",
-      "sha256": "2c42b211a08173056786b0214335af752be9765bf23b202bf3bcb951d7108cde"
+      "sha256": "28ffaa14ffdd7660ec1d6ce75168ba296bdbc2bff0d95fcd4e49fc47ced0530e"
     },
     {
       "path": "tools/windows-launcher.cs",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "ad0ee8c026757265117287d6b520e623394692eed586571fda9ea04a3fc33a57"
+      "sha256": "f49424fca97348d3bf2b1232d3ff516ddb507dffddbd737883970aba83cfef32"
     },
     {
       "path": "ui/hotd-update.ps1",

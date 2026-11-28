@@ -145,7 +145,7 @@ try {
         if($NoDownload){throw ('Cached build tools need repair: '+($problems -join ', ')+'. Run Setup without -NoDownload to repair them; use -RepairTools for a fresh tool cache if needed.')}
         Write-Host ('Installing/repairing compiler and runtime packages: '+($problems -join ', '))
         Invoke-Checked $bash @('--login','-c','pacman -Syu --noconfirm') -AllowFailure
-        Invoke-Checked $bash @('--login','-c','pacman -Syu --noconfirm && pacman -S --noconfirm mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python mingw-w64-x86_64-python-capstone mingw-w64-x86_64-SDL2 mingw-w64-x86_64-glew mingw-w64-x86_64-openal mingw-w64-x86_64-zlib') -Attempts 3
+        Invoke-Checked $bash @('--login','-c','pacman -Syu --noconfirm && pacman -S --noconfirm mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python mingw-w64-x86_64-python-capstone mingw-w64-x86_64-SDL2 mingw-w64-x86_64-sdl3 mingw-w64-x86_64-glew mingw-w64-x86_64-openal mingw-w64-x86_64-zlib') -Attempts 3
         $problems=@(Get-BuilderToolProblems $ToolchainPath)
         if($problems.Count){throw ('The tool cache is still incomplete: '+($problems -join ', ')+'. Run Setup -RepairTools to rebuild the cache. The old cache will be preserved.')}
     }else{Write-Host 'Existing compiler, headers and Python import verified.'}

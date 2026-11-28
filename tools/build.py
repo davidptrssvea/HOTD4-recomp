@@ -63,6 +63,36 @@ def find_operator_elf(dump,layout):
  print('Warning: verified hod4testM.elf/hod4testM_HD.elf missing; arcade Test Menu will not be available.',flush=True)
  return None
 
+def runtime_dlls(executables, bin):
+    dlls = {}
+    pending = list(executables)
+    seen = set()
+    system = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'System32'
+    while pending:
+        file = pending.pop()
+        text = subprocess.check_output(
+            [str(bin / 'objdump.exe'), '-p', str(file)], text=True, errors='replace')
+        names = re.findall(r'DLL Name:\s*(\S+)', text)
+        # sdl2-compat dynamically loads SDL3, so objdump cannot report this
+        # dependency. Use the SDL3 from the same toolchain as SDL2.
+        if file.name.lower() == 'sdl2.dll' and b'SDL3.dll' in file.read_bytes():
+            if not (bin / 'SDL3.dll').is_file():
+                raise ValueError('The SDL2 compatibility layer needs SDL3.dll in the tool cache. Run Setup again to repair the build tools.')
+            names.append('SDL3.dll')
+        for name in names:
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            dependency = bin / name
+            if dependency.is_file():
+                dlls[name] = dependency
+                pending.append(dependency)
+            elif not (system / name).is_file() and not key.startswith(('api-ms-', 'ext-ms-')):
+                raise ValueError('Unresolved DLL: ' + name)
+    return dlls
+
+
 def main():
  ap=argparse.ArgumentParser();ap.add_argument('--dump',required=True);ap.add_argument('--output',required=True);ap.add_argument('--toolchain',required=True);ap.add_argument('--jobs',type=int,default=0);ap.add_argument('--validate-only',action='store_true');ap.add_argument('--openxr',action='store_true');ap.add_argument('--stage-update',action='store_true');a=ap.parse_args()
  a.jobs=build_jobs(a.jobs)
@@ -134,16 +164,8 @@ def main():
        '-DCMAKE_PREFIX_PATH='+str(bin.parent)])
   run([bin/'cmake.exe','--build',build,'--target',game,'--parallel',max(1,min(a.jobs,16))])
   builds[name] = build/(game+'.exe')
- # Resolve runtime DLLs recursively, including indirect OpenAL/SDL dependencies.
- dlls={};pending=list(builds.values());seen=set();system=Path(os.environ.get('WINDIR','C:/Windows'))/'System32'
- while pending:
-  file=pending.pop()
-  text=subprocess.check_output([str(bin/'objdump.exe'),'-p',str(file)],text=True,errors='replace')
-  for name in re.findall(r'DLL Name:\s*(\S+)',text):
-   if name.lower() in seen:continue
-   seen.add(name.lower());dependency=bin/name
-   if dependency.is_file():dlls[name]=dependency;pending.append(dependency)
-   elif not (system/name).is_file() and not name.lower().startswith(('api-ms-','ext-ms-')):raise ValueError('Unresolved DLL: '+name)
+ # Resolve runtime DLLs recursively, including the SDL compatibility layer.
+ dlls=runtime_dlls(builds.values(),bin)
  out.mkdir(parents=True,exist_ok=True);app=out/'HOTD4_Recomp';app.mkdir(exist_ok=True)
  for name, executable in builds.items():
   shutil.copy2(executable,app/name)

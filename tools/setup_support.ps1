@@ -97,11 +97,17 @@ function Get-BuilderToolProblems {
     param([string]$Toolchain)
     $missing=@()
     foreach($relative in @('mingw64/bin/gcc.exe','mingw64/bin/cmake.exe','mingw64/bin/ninja.exe','mingw64/bin/python.exe','mingw64/bin/objdump.exe','mingw64/bin/strip.exe',
-                           'mingw64/include/GL/glew.h','mingw64/include/SDL2/SDL.h','mingw64/include/AL/al.h','mingw64/lib/cmake/SDL2/SDL2Config.cmake')){
+                           'mingw64/include/GL/glew.h','mingw64/include/SDL2/SDL.h','mingw64/include/AL/al.h','mingw64/lib/cmake/SDL2/SDL2Config.cmake', 'mingw64/bin/SDL2.dll')){
         if(![IO.File]::Exists((Join-Path $Toolchain $relative))){$missing+=$relative}
     }
     if($missing.Count){return $missing}
-    $oldPath=$env:PATH;$env:PATH=(Join-Path $Toolchain 'mingw64/bin')+[IO.Path]::PathSeparator+$env:PATH
+    $bin=Join-Path $Toolchain 'mingw64/bin'
+    $sdl2=Join-Path $bin 'SDL2.dll'
+    if(![IO.File]::Exists((Join-Path $bin 'SDL3.dll')) -and
+       [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($sdl2)).Contains('SDL3.dll')){
+        return 'mingw64/bin/SDL3.dll (required by SDL2 compatibility layer)'
+    }
+    $oldPath=$env:PATH;$env:PATH=$bin+[IO.Path]::PathSeparator+$env:PATH
     $previous=$ErrorActionPreference;$ErrorActionPreference='Continue'
     try{
         foreach($probe in @(@('gcc.exe','--version'),@('cmake.exe','--version'),@('ninja.exe','--version'),@('python.exe','-c','import capstone'))){
