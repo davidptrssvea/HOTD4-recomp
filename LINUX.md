@@ -2,6 +2,32 @@
 
 Download and extract [HOTD4-Local-Builder-v1.3.26-linux.1.zip](https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.26-linux.1). Run the builder from the extracted ZIP folder.
 
+## Required arcade dump
+
+Use the extracted **HOTD4 Rev A (DVP-0003A)** arcade dump. Point `--dump` at the folder that contains the executable and data folders. A typical `disk0` layout looks like this.
+
+```text
+disk0/
+├── elf/
+│   └── hod4M.elf
+├── fs/
+└── drv/
+```
+
+The builder also recognizes this layout under the selected dump folder.
+
+```text
+dump/
+├── hod4prog/
+│   └── hod4M.elf
+├── hod4data/
+└── hod4drv/
+```
+
+Keep the complete data and driver folders for your layout. The builder can prepare the HD-compatible executable locally from stock Rev A. It also recognizes a verified `hod4Ms_HD.elf` alongside `hod4M.elf`. [Supported HOTD4 layouts and SHA-256 checksums](https://github.com/davidptrssvea/HOTD4-recomp/blob/v1.3.26-linux.1/tools/elf-variants.json)
+
+## Build on Linux
+
 This builder creates the Arcade executable locally from a supported extracted HOTD4 Rev A dump. It uses x86-64 Linux, SDL2, OpenGL and OpenAL. Install the build dependencies from your distribution. The commands below show the setup on Ubuntu or Debian.
 
 ```sh
