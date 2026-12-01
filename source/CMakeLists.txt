@@ -21,6 +21,8 @@ endif()
 # game per build tree: each is the app's libmain.so).
 
 set(LINDBERGH_GAMES "" CACHE STRING "games to build (empty: every one with lifted code)")
+set(LINDBERGH_GENERATED_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/games" CACHE PATH
+    "Directory containing each game's generated code")
 
 # Native Vulkan by default on macOS and Android/Quest; -DLINDBERGH_RENDERER=OPENGL
 # builds the OpenGL renderer. (lindberghrecomp keeps the same default when built
@@ -37,7 +39,7 @@ add_subdirectory(lindberghrecomp)
 
 function(lindbergh_game id)
     set(src "${CMAKE_CURRENT_SOURCE_DIR}/games/${id}/src")
-    set(gen "${CMAKE_CURRENT_SOURCE_DIR}/games/${id}/generated")
+    set(gen "${LINDBERGH_GENERATED_ROOT}/${id}/generated")
     file(GLOB lifted "${gen}/recomp_funcs_*.c")
     if(NOT lifted OR NOT EXISTS "${gen}/recomp_imports.h")
         message(STATUS "${id}: no lifted code in ${gen} yet, not built. See the README.")
@@ -79,7 +81,7 @@ function(lindbergh_game id)
     endif()
     # The local builder clears the toolchain's default release flags.
     # Optimize lifted gameplay code on Windows without requiring a newer CPU.
-    if(id STREQUAL "hotd4" AND WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    if(id STREQUAL "hotd4" AND (WIN32 OR LINDBERGH_LINUX) AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
         set_property(SOURCE ${lifted} APPEND PROPERTY
             COMPILE_OPTIONS "$<$<CONFIG:Release>:-O1>")
         # Sofdec/MPEG and ADX chunks need extra optimization for real-time playback.
@@ -88,8 +90,10 @@ function(lindbergh_game id)
                 COMPILE_OPTIONS "$<$<CONFIG:Release>:-O2>")
         endforeach()
         # The supported dump's lifted CRI decoder is in this translation unit.
-        set_property(SOURCE "${gen}/recomp_funcs_0062.c" APPEND PROPERTY
-            COMPILE_DEFINITIONS RECOMP_MMX_SSE2)
+        if(WIN32 OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+            set_property(SOURCE "${gen}/recomp_funcs_0062.c" APPEND PROPERTY
+                COMPILE_DEFINITIONS RECOMP_MMX_SSE2)
+        endif()
     endif()
     if(id STREQUAL "hotd4" AND WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
        NOT LINDBERGH_OPENXR AND NOT LINDBERGH_RENDERER STREQUAL "VULKAN")

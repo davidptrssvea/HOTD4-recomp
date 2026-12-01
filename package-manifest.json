@@ -6,12 +6,16 @@
       "sha256": "5ca7b826b6fe4dbfe90a628c92241a73bf0f81c3f47025495e5370fe0bc908d2"
     },
     {
+      "path": "LINUX.md",
+      "sha256": "f8f6aa819e48eabd937a7831a7a1f86814019d2fb6a633c8a1f2f29951b25eac"
+    },
+    {
       "path": "README.md",
-      "sha256": "f1c25ba052d3c0d9c0b66207ee7123bfc8cf8602c73c59115a24f8f597aa7e8a"
+      "sha256": "356eaa9c79ef40953cd3da7121ffe91e0f65389253d69b817eb9a676f81ba5d0"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "fe3f3f8a37e61d4b226fae63623b21a79b398cf127f46108eb7d1feaf798673d"
+      "sha256": "26bb2b2825822907fe3e238cf8be55ad5799a96ef730fda184f196bc3e24aee9"
     },
     {
       "path": "Setup.cmd",
@@ -23,7 +27,7 @@
     },
     {
       "path": "source/CMakeLists.txt",
-      "sha256": "c334e5b8c6e3dd26f4f765d6bf2d471539ee22680a7b5afb3a1fc40f57bc03ea"
+      "sha256": "1fcafe428edcc329998e278944a2e4c2c625342928d811122af5e01027a04dfa"
     },
     {
       "path": "source/LICENSE",
@@ -55,7 +59,7 @@
     },
     {
       "path": "source/lindberghrecomp/CMakeLists.txt",
-      "sha256": "83e3e6c22e4c6df6fd93ae63e6941ae35862dd080d06c68e11f72f7a8d4863c3"
+      "sha256": "bd8763361928293e74a45ee65598054909f801c4a3e3de1887e7edfaeb905512"
     },
     {
       "path": "source/lindberghrecomp/LICENSE",
@@ -207,7 +211,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_gl_posix.c",
-      "sha256": "e7458991042e81c3fd99fbec2780fa4c9fb99abb92b7d1979530c71ada0bb39e"
+      "sha256": "14305910a510a2923fec8648a36f1d7f4ede7b01cc66a4a66e8efc3c97ca9306"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_glut.c",
@@ -263,7 +267,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "33b46aecb65eb3e6c529d7ba93a50e2ac6ece8e4815a67266c1370c814a82291"
+      "sha256": "ff28505a2bb0d82bb3d8c2d31c96780fa3fa18a2bc0b27d01acd2419932bb139"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -574,6 +578,10 @@
       "sha256": "0629a409e0d835857f00227bf340c839043d60271122744f71a67170f0c700be"
     },
     {
+      "path": "tools/build_linux.py",
+      "sha256": "173a5091ac2d8cf30f73e3f004ad837dff139bab10181c7830e24d7f06772e73"
+    },
+    {
       "path": "tools/build_support.py",
       "sha256": "74739ce2f9172ab2e02d9acfb8efc3781f66edd004dc5200fb1e0a1fda2a37bd"
     },
@@ -596,6 +604,10 @@
     {
       "path": "tools/operator-font.ps1",
       "sha256": "8742347554ff1a2f156285aa60b7888a5f8614169a7c496bd8424432f5c948af"
+    },
+    {
+      "path": "tools/play_linux.py",
+      "sha256": "9b30b35ae29608ca3d6abefc51b01420d759a22f757f3e43c037c510871d9f7a"
     },
     {
       "path": "tools/python_deps.py",

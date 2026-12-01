@@ -1,5 +1,7 @@
 # HOTD4 Local Builder
 
+For the x86-64 Linux Arcade preview, see [native Linux setup](LINUX.md).
+
 ## Gamepad
 
 In the Windows desktop launcher, choose **Gamepad (P1 + P2)** in **Settings → Graphics / Input** and save. The first controller is assigned to P1 and the second to P2. Either stick aims. **RT / A** shoots, **X / LB** reloads, **LT / B** throws a grenade, **Y / RB** changes fire mode and **Menu / Start** joins. Click the left stick to insert a credit. **View / Back** opens the pause menu, where the D-pad navigates and **A** selects.

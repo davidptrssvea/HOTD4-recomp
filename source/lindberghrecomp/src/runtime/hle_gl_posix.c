@@ -320,16 +320,29 @@ static int relink_with_missing_varyings(GLuint p, const char *log)
     GLint vlen = 0, flen = 0;
     glGetShaderiv(vs, GL_SHADER_SOURCE_LENGTH, &vlen);
     glGetShaderiv(fs, GL_SHADER_SOURCE_LENGTH, &flen);
+    if (vlen <= 0 || flen <= 0) return 0;
     char *vsrc = malloc((size_t)vlen + 1), *fsrc = malloc((size_t)flen + 1);
+    if (!vsrc || !fsrc) { free(vsrc); free(fsrc); return 0; }
     glGetShaderSource(vs, vlen + 1, NULL, vsrc);
     glGetShaderSource(fs, flen + 1, NULL, fsrc);
 
     char decl[4096] = "", init[4096] = "";
     const char *at = log;
-    while ((at = strstr(at, "Input of fragment shader '")) != NULL) {
-        at += strlen("Input of fragment shader '");
-        const char *end = strchr(at, '\'');
-        if (!end || end - at > 120) break;
+    const char apple_prefix[] = "Input of fragment shader '";
+    const char mesa_prefix[] = "fragment shader varying ";
+    const char mesa_suffix[] = " not written by vertex shader";
+    while (*at) {
+        const char *apple = strstr(at, apple_prefix), *mesa = strstr(at, mesa_prefix);
+        const int use_mesa = mesa && (!apple || mesa < apple);
+        if (!apple && !mesa) break;
+        at = use_mesa ? mesa + sizeof mesa_prefix - 1 : apple + sizeof apple_prefix - 1;
+        size_t length = strspn(at, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_");
+        const char *end = at + length;
+        if (!length || length > 120 ||
+            (use_mesa ? strncmp(end, mesa_suffix, sizeof mesa_suffix - 1) != 0 : *end != '\'')) {
+            at = end;
+            continue;
+        }
         char name[128];
         snprintf(name, sizeof name, "%.*s", (int)(end - at), at);
         /* the type, from the fragment shader's own declaration */
@@ -343,7 +356,7 @@ static int relink_with_missing_varyings(GLuint p, const char *log)
                 strcmp(kw, "varying") == 0 && strcmp(nm, name) == 0) { snprintf(type, sizeof type, "%s", ty); break; }
             f += strlen(name);
         }
-        if (strlen(decl) + 200 < sizeof decl) {
+        if (strlen(decl) + 200 < sizeof decl && strlen(init) + 200 < sizeof init) {
             char line[256];
             if (!strstr(vsrc, name)) {          /* declared already, just not written */
                 snprintf(line, sizeof line, "varying %s %s;\n", type, name);
@@ -362,6 +375,7 @@ static int relink_with_missing_varyings(GLuint p, const char *log)
     if (*init && brace) {
         size_t out_n = strlen(vsrc) + strlen(decl) + strlen(init) + 8;
         char *out = malloc(out_n);
+        if (!out) { free(vsrc); free(fsrc); return 0; }
         size_t a = (size_t)(mainp - vsrc), b = (size_t)(brace + 1 - vsrc);
         snprintf(out, out_n, "%.*s%s%.*s%s%s", (int)a, vsrc, decl, (int)(b - a), mainp, init, brace + 1);
         const GLchar *one = out;
@@ -394,11 +408,13 @@ static void h_glLinkProgramARB(CPU *c)
     glLinkProgram(p);
     GLint ok = 0;
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
+    char previous[4096] = "";
+    for (unsigned attempt = 0; !ok && attempt < 8; ++attempt) {
         char log[4096] = "";
         glGetProgramInfoLog(p, sizeof log, NULL, log);
-        if (strstr(log, "not written by vertex shader") && relink_with_missing_varyings(p, log))
-            ok = 1;
+        if (!strstr(log, "not written by vertex shader") || !strcmp(log, previous)) break;
+        strcpy(previous, log);
+        ok = relink_with_missing_varyings(p, log);
     }
     if (!ok) {
         char log[2048] = "";
