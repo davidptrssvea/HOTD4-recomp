@@ -97,17 +97,32 @@ static int route_layout_active(void)
     return g_route_frame == g_frame && g_render_env == HUD_PLAYER_SPRITES;
 }
 static int (*g_anchored)(void);
+static void scale_player_viewport(const GLint vp[4], int right)
+{
+    float side = right ? 0.98f : 0.02f;
+    int width = (int)lroundf(vp[2] * g_hud_scale);
+    int height = (int)lroundf(vp[3] * g_hud_scale);
+    glViewport(vp[0] + (int)lroundf((vp[2] - width) * side),
+               vp[1] + (int)lroundf((vp[3] - height) * 0.03f), width, height);
+}
+
+static int player_hud_viewport(GLint vp[4])
+{
+    if (route_layout_active() || g_render_env != HUD_PLAYER_SPRITES || g_hud_scale <= 0 || g_hud_scale == 1)
+        return 0;
+    GLint framebuffer;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+    if (framebuffer) return 0;
+    glGetIntegerv(GL_VIEWPORT, vp);
+    return vp[2] > 0 && vp[3] > 0;
+}
+
 int hud_custom_draw_viewport(int viewport[4])
 {
     /* The ammunition models are drawn as indexed geometry in the separate
      * player UI pass. Scale them in screen space, around the player's edge. */
-    if (route_layout_active() || g_render_env != HUD_PLAYER_SPRITES || g_hud_scale <= 0 || g_hud_scale == 1)
-        return 0;
-
-    GLint framebuffer, vp[4];
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
-    glGetIntegerv(GL_VIEWPORT, vp);
-    if (framebuffer || vp[2] <= 0 || vp[3] <= 0) return 0;
+    GLint vp[4];
+    if (!player_hud_viewport(vp)) return 0;
 
     GLfloat projection[16], modelview[16];
     glGetFloatv(GL_PROJECTION_MATRIX, projection);
@@ -117,12 +132,8 @@ int hud_custom_draw_viewport(int viewport[4])
         clip_x += projection[4 * col] * modelview[12 + col];
         clip_w += projection[4 * col + 3] * modelview[12 + col];
     }
-    float side = signbit(clip_x) == signbit(clip_w) ? 0.98f : 0.02f;
-    int width = (int)lroundf(vp[2] * g_hud_scale);
-    int height = (int)lroundf(vp[3] * g_hud_scale);
     memcpy(viewport, vp, sizeof vp);
-    glViewport(vp[0] + (int)lroundf((vp[2] - width) * side),
-               vp[1] + (int)lroundf((vp[3] - height) * 0.03f), width, height);
+    scale_player_viewport(vp, signbit(clip_x) == signbit(clip_w));
     return 1;
 }
 
@@ -173,11 +184,16 @@ static void push(int op, GLenum target, float a, float b, float cc, float d)
     o->op = op; o->target = target; o->v[0] = a; o->v[1] = b; o->v[2] = cc; o->v[3] = d;
 }
 
+static int ammo_cross_active(void)
+{
+    return g_sprite_layout == HUD_LAYOUT_AMMO_CROSS_P1 || g_sprite_layout == HUD_LAYOUT_AMMO_CROSS_P2;
+}
+
 static void w_glBegin(CPU *c)
 {
     int centered_canvas = g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
                           g_sprite_layout == HUD_LAYOUT_CENTER || g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM;
-    if (g_f > 0 && (g_mv_identity || route_layout_active() || centered_canvas) && A32(0) == GL_QUADS) {
+    if (g_f > 0 && (g_mv_identity || route_layout_active() || centered_canvas || ammo_cross_active()) && A32(0) == GL_QUADS) {
         g_recording = 1; g_nops = 0; g_overflow = 0; g_prim = A32(0);
         return;
     }
@@ -408,17 +424,22 @@ static void w_glEnd(CPU *c)
     GLfloat p[16];
     glGetFloatv(GL_PROJECTION_MATRIX, p);
     int route = route_layout_active();
+    int ammo_cross = ammo_cross_active();
     if (g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM) g_native_aim_frame = g_frame;
-    if (route || g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
+    if (route || ammo_cross || g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
         g_sprite_layout == HUD_LAYOUT_CENTER || g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM) {
-        // Route selection spans the gun area. Grab and boot sprites share a
-        // centered 4:3 canvas, including the widest pieces of each panel.
-        float fit_x = route ? 1.0f : g_f;
+        // Keep the grab cross on the ammo's canvas and transform it as one sprite.
+        // Its 4:3 artwork already has padding, so grow it only by the width added
+        // for widescreen to cover the taller stack above the life indicators.
+        float fit_x = route || ammo_cross ? 1.0f : g_f;
+        float fit_y = ammo_cross ? 2.0f - g_f : 1.0f;
         for (int col = 0; col < 4; ++col) {
             p[col * 4] = fit_x * (g_lx * p[col * 4] + g_lox * p[col * 4 + 3]);
-            p[col * 4 + 1] = g_ly * p[col * 4 + 1] + g_loy * p[col * 4 + 3];
+            p[col * 4 + 1] = fit_y * (g_ly * p[col * 4 + 1] + g_loy * p[col * 4 + 3]);
         }
-        GLint mode;
+        GLint vp[4], mode;
+        int scale_viewport = ammo_cross && player_hud_viewport(vp);
+        if (scale_viewport) scale_player_viewport(vp, g_sprite_layout == HUD_LAYOUT_AMMO_CROSS_P2);
         glGetIntegerv(GL_MATRIX_MODE, &mode);
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
@@ -427,6 +448,7 @@ static void w_glEnd(CPU *c)
         glMatrixMode(GL_PROJECTION);
         glPopMatrix();
         glMatrixMode((GLenum)mode);
+        if (scale_viewport) glViewport(vp[0], vp[1], vp[2], vp[3]);
         return;
     }
     float box[4] = { 1e9f, -1e9f, 1e9f, -1e9f };

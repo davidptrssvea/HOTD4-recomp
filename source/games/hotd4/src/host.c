@@ -802,7 +802,12 @@ static void h_hud_sprite_draw(CPU *c)
     if (caller == 0x080da291u || caller == 0x080da2a3u || caller == 0x080da2b5u ||
         caller == 0x080da2e2u || caller == 0x080da2f4u)
         queuing_layout = HUD_LAYOUT_BOSS;
-    // CPlayerMgr::SprDraw submits the grab gauge and shake prompt together.
+    // CPlayer::Draw submits its grab cross, including the fade-out frames.
+    else if (caller == 0x0816542bu) {
+        uint32_t player = c->eax - 0x484;
+        queuing_layout = rd8(player + 0x34) ? HUD_LAYOUT_AMMO_CROSS_P2 : HUD_LAYOUT_AMMO_CROSS_P1;
+    }
+    // The grab gauge and shake prompt stay on the centered canvas.
     else if (caller == 0x0816bf3au || caller == 0x0816bf49u ||
              caller == 0x0816bf62u || caller == 0x0816bf71u)
         queuing_layout = HUD_LAYOUT_GRAB;

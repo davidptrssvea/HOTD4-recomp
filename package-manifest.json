@@ -11,7 +11,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "d9946ce8b8f8dad9ec06b44ed7adee4dc3ddf23753e0a89e8449aa35c92ae1e1"
+      "sha256": "85c0c69bc4641307b6c7d77cee031efb1b56b1347d004fd28e1fbabd69237db0"
     },
     {
       "path": "Setup.cmd",
@@ -39,7 +39,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "4f48c8160d54a76ee15f5ff7814214a37b4ac2d6ce5bc4961e97927c880cf83a"
+      "sha256": "25dc43da0f002765c5b8d670fec990d96144f747d1fd7a32e2847c353a55bf57"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -291,7 +291,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hud_widen.c",
-      "sha256": "155e20dbcc1cadeafefdfa8bd74000a756debdabafe533e4476f2d63f3b9e3be"
+      "sha256": "afa625bbed56c7c68fca660d685917a65a90c5bb7891c58dd5bdf7648bf75c48"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
@@ -303,7 +303,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "e4d9a056dd733859ec74084cc69865a1458b312f888f80d34008c2d74d9bf00c"
+      "sha256": "b72cb90873a54e508a029eb9f9655d1f036589ec49d688e8f961428a95f2aa17"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "ee5566d9b9b22393a9cca8e44fa468e9e05c15e3f44ea567ae6cbeeb3377ab49"
+      "sha256": "cd188fc96215d00b18d1ac3f3fa16079303d807c7f7effd3ff460a68a52e8223"
     },
     {
       "path": "ui/hotd-update.ps1",
