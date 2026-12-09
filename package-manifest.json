@@ -7,11 +7,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "006e48ccd08c259da39af36e0f672c8e1cc5027d23b759be521222e36238c3cf"
+      "sha256": "0cc7d4d5397e699bf0a1fb4a53ed2f2b1b008b4c5c5c57b308abeda2f2c27b32"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "93b6819dc930e2725fbbf9e2625f3875625905658f82af057ea980bfcb5aaf9f"
+      "sha256": "d9946ce8b8f8dad9ec06b44ed7adee4dc3ddf23753e0a89e8449aa35c92ae1e1"
     },
     {
       "path": "Setup.cmd",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "69c516e8957eae8ea8d530d2d289e9691fff19f30f9adca06c299ae4d92d474f"
+      "sha256": "ee5566d9b9b22393a9cca8e44fa468e9e05c15e3f44ea567ae6cbeeb3377ab49"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1531,7 +1531,7 @@
     },
     {
       "path": "ui/hotd4-model-viewer.ps1",
-      "sha256": "99114275eb56c396fbab767b37e927f57dabcb9a830d48ccc17b74d84b89b664"
+      "sha256": "e1d1f9d00d10fb6cdc5d04b9666c3aa228e52ec2348e00ecd4f0b14918ce0a7c"
     },
     {
       "path": "ui/hotd4-models.cs",

@@ -323,6 +323,9 @@ if ($ValidateOnly) {
                     </DockPanel>
                     <DockPanel Grid.Row="1" Margin="0,9,0,0">
                         <CheckBox DockPanel.Dock="Left" x:Name="Loop" Content="Loop" IsChecked="True" Foreground="#BEC4D1" Margin="0,0,12,0"/>
+                        <CheckBox DockPanel.Dock="Left" x:Name="FollowModel" Content="Follow Model" IsChecked="True"
+                                  Foreground="#BEC4D1" Margin="0,0,12,0"
+                                  ToolTip="Recenter on the model during playback. Turn off to hold the current framing."/>
                         <TextBlock DockPanel.Dock="Right" x:Name="Position" Foreground="#BEC4D1" MinWidth="115" TextAlignment="Right" Margin="10,0,0,0"/>
                         <Slider x:Name="Timeline" Minimum="0" Maximum="1" Value="0" IsMoveToPointEnabled="True" AutomationProperties.Name="Animation timeline"/>
                     </DockPanel>
@@ -330,7 +333,8 @@ if ($ValidateOnly) {
             </Border>
             <DockPanel Grid.Row="3" Margin="23,13,23,14">
                 <TextBlock DockPanel.Dock="Right" x:Name="TextureStatus" Foreground="#D0AC9E" Margin="18,0,0,0"/>
-                <TextBlock Text="Drag  Rotate   ·   Wheel  Zoom   ·   Double-click  Reset" Foreground="#BAC0CD"/>
+                <TextBlock Text="Left drag  Rotate   ·   Middle drag  Pan   ·   Wheel  Zoom" Foreground="#BAC0CD"
+                           ToolTip="Double-click with the left button to reset the view."/>
             </DockPanel>
         </Grid>
     </Grid>
@@ -345,11 +349,12 @@ if ($Owner) {
 }
 $ui = @{}
 foreach ($name in 'Search','Count','Category','Entries','Reset','Title','Details','Canvas','Viewport','Camera','Object',
-                   'TextureStatus','TextureMode','AnimationBar','Clips','Play','BindPose','Loop','Position','Timeline') {
+                   'TextureStatus','TextureMode','AnimationBar','Clips','Play','BindPose','Loop','FollowModel','Position','Timeline') {
     $ui[$name] = $window.FindName($name)
 }
 
-$state = @{ Yaw = 22.0; Pitch = -8.0; Zoom = 1.0; Radius = 1.0; Distance = 4.0; Mouse = $null
+$state = @{ Yaw = 22.0; Pitch = -8.0; Zoom = 1.0; Radius = 1.0; Distance = 4.0
+            PanX = 0.0; PanY = 0.0; Mouse = $null; DragButton = $null
             Rotation = $null; Pivot = $null; Model = $null; Animation = $null; Frame = 0.0; StartFrame = 0.0
             UpdatingTimeline = $false; Clock = [Diagnostics.Stopwatch]::new() }
 $timer = [Windows.Threading.DispatcherTimer]::new()
@@ -388,7 +393,7 @@ function Set-AnimationFrame([double] $Frame) {
     $clip = $animation.Clip
     $state.Frame = [Math]::Max($clip.Start, [Math]::Min($clip.End, $Frame))
     $animation.SetFrame($state.Frame)
-    Center-Geometry $animation.Geometry
+    if ($ui.FollowModel.IsChecked) { Center-Geometry $animation.Geometry }
     $state.UpdatingTimeline = $true
     try { $ui.Timeline.Value = $state.Frame }
     finally { $state.UpdatingTimeline = $false }
@@ -407,6 +412,7 @@ function Select-Animation($Clip) {
             $ui.Timeline.Minimum = $Clip.Start
         } finally { $state.UpdatingTimeline = $false }
         Set-AnimationFrame $Clip.Start
+        if (!$ui.FollowModel.IsChecked) { Center-Geometry $state.Animation.Geometry }
         $ui.Play.IsEnabled = $true
         $ui.Timeline.IsEnabled = $true
         $ui.Loop.IsEnabled = $true
@@ -425,7 +431,7 @@ function Update-View {
     $horizontal = [Math]::Tan($ui.Camera.FieldOfView * [Math]::PI / 360)
     $edge = [Math]::Atan([Math]::Min($horizontal, $horizontal / $aspect))
     $state.Distance = 1.09 * $state.Radius * $state.Zoom / [Math]::Sin($edge)
-    $ui.Camera.Position = [Windows.Media.Media3D.Point3D]::new(0, 0, $state.Distance)
+    $ui.Camera.Position = [Windows.Media.Media3D.Point3D]::new($state.PanX, $state.PanY, $state.Distance)
     if (!$state.Rotation) { return }
     $pitch = [Windows.Media.Media3D.Quaternion]::new([Windows.Media.Media3D.Vector3D]::new(1, 0, 0), $state.Pitch)
     $yaw = [Windows.Media.Media3D.Quaternion]::new([Windows.Media.Media3D.Vector3D]::new(0, 1, 0), $state.Yaw)
@@ -435,6 +441,27 @@ function Reset-View {
     $state.Yaw = 22.0
     $state.Pitch = -8.0
     $state.Zoom = 1.0
+    $state.PanX = 0.0
+    $state.PanY = 0.0
+    if ($ui.Object.Content) { Center-Geometry $ui.Object.Content }
+    Update-View
+}
+function Move-View([Windows.Point] $Point) {
+    if ($null -eq $state.DragButton) { return }
+    $dx = $Point.X - $state.Mouse.X
+    $dy = $Point.Y - $state.Mouse.Y
+    $state.Mouse = $Point
+    if ($state.DragButton -eq 'Middle') {
+        $width = $ui.Viewport.ActualWidth
+        if ($width -le 0) { return }
+        # Translate in the camera plane at the depth of the model's pivot.
+        $unitsPerPixel = 2 * $state.Distance * [Math]::Tan($ui.Camera.FieldOfView * [Math]::PI / 360) / $width
+        $state.PanX -= $dx * $unitsPerPixel
+        $state.PanY += $dy * $unitsPerPixel
+    } else {
+        $state.Yaw = ($state.Yaw + $dx * 0.48) % 360
+        $state.Pitch = ($state.Pitch + $dy * 0.48) % 360
+    }
     Update-View
 }
 function Show-Model($Entry, [switch] $KeepView) {
@@ -442,6 +469,7 @@ function Show-Model($Entry, [switch] $KeepView) {
         $previousClips = $ui.Clips.ItemsSource
         $previousClip = $ui.Clips.SelectedItem
         $previousFrame = $state.Frame
+        $previousPivot = $state.Pivot
         $wasPlaying = $timer.IsEnabled
         $previousAnimationVisibility = $ui.AnimationBar.Visibility
     }
@@ -510,6 +538,11 @@ function Show-Model($Entry, [switch] $KeepView) {
                 $ui.Clips.SelectedItem = $previousClip
                 if ($state.Animation) {
                     Set-AnimationFrame $previousFrame
+                    if (!$ui.FollowModel.IsChecked -and $previousPivot) {
+                        $state.Pivot.OffsetX = $previousPivot.OffsetX
+                        $state.Pivot.OffsetY = $previousPivot.OffsetY
+                        $state.Pivot.OffsetZ = $previousPivot.OffsetZ
+                    }
                     if ($wasPlaying) { Start-Animation }
                 }
             } else {
@@ -555,6 +588,9 @@ $ui.Search.Add_TextChanged({ Update-Entries })
 $ui.Category.Add_SelectionChanged({ Update-Entries })
 $ui.Clips.Add_SelectionChanged({ Select-Animation $ui.Clips.SelectedItem })
 $ui.BindPose.Add_Click({ $ui.Clips.SelectedIndex = -1 })
+$ui.FollowModel.Add_Checked({
+    if ($state.Animation) { Center-Geometry $state.Animation.Geometry }
+})
 function Start-Animation {
     if (!$state.Animation) { return }
     if ($state.Frame -ge $state.Animation.Clip.End) { Set-AnimationFrame $state.Animation.Clip.Start }
@@ -588,23 +624,32 @@ $timer.Add_Tick({
 })
 $window.Add_Closed({ Pause-Animation })
 $ui.Reset.Add_Click({ Reset-View })
-$ui.Canvas.Add_MouseLeftButtonDown({
+$ui.Canvas.Add_MouseDown({
     param($sender, $eventArgs)
-    if ($eventArgs.ClickCount -eq 2) { Reset-View; return }
-    $state.Mouse = $eventArgs.GetPosition($ui.Canvas)
-    [void]$ui.Canvas.CaptureMouse()
+    $button = $eventArgs.ChangedButton
+    if ($null -ne $state.DragButton -or $button -notin 'Left','Middle') { return }
+    if ($button -eq 'Left' -and $eventArgs.ClickCount -eq 2) {
+        Reset-View
+        $eventArgs.Handled = $true
+        return
+    }
+    if ($ui.Canvas.CaptureMouse()) {
+        $state.DragButton = $button
+        $state.Mouse = $eventArgs.GetPosition($ui.Canvas)
+        $eventArgs.Handled = $true
+    }
 })
 $ui.Canvas.Add_MouseMove({
     param($sender, $eventArgs)
-    if ($null -eq $state.Mouse) { return }
-    $point = $eventArgs.GetPosition($ui.Canvas)
-    $state.Yaw = ($state.Yaw + ($point.X - $state.Mouse.X) * 0.48) % 360
-    $state.Pitch = ($state.Pitch + ($point.Y - $state.Mouse.Y) * 0.48) % 360
-    $state.Mouse = $point
-    Update-View
+    if ($null -ne $state.DragButton) { Move-View ($eventArgs.GetPosition($ui.Canvas)) }
 })
-$ui.Canvas.Add_MouseLeftButtonUp({ $state.Mouse = $null; $ui.Canvas.ReleaseMouseCapture() })
-$ui.Canvas.Add_LostMouseCapture({ $state.Mouse = $null })
+$ui.Canvas.Add_MouseUp({
+    param($sender, $eventArgs)
+    if ($null -eq $state.DragButton -or $eventArgs.ChangedButton -ne $state.DragButton) { return }
+    $ui.Canvas.ReleaseMouseCapture()
+    $eventArgs.Handled = $true
+})
+$ui.Canvas.Add_LostMouseCapture({ $state.DragButton = $null; $state.Mouse = $null })
 $ui.Canvas.Add_MouseWheel({
     param($sender, $eventArgs)
     $state.Zoom = [Math]::Max(0.12, [Math]::Min(5.0, $state.Zoom * [Math]::Pow(0.85, $eventArgs.Delta / 120.0)))
