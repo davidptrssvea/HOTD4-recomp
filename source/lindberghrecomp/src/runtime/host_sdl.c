@@ -341,6 +341,17 @@ int host_mouse_shake(int active)
     return pulse;
 }
 
+int host_lightgun_shake(int player)
+{
+#ifdef HOTD4_DESKTOP_PAUSE
+    unsigned bit=(player^host_solo_player()) ? CAB_P2_RELOAD : CAB_P1_RELOAD;
+    return (raw_shake_buttons() & bit)!=0;
+#else
+    (void)player;
+    return 0;
+#endif
+}
+
 int host_gun2_state(int *x, int *y)
 {
     if (x) *x = g_gun2_px;
@@ -877,6 +888,9 @@ void host_cabinet_input(CabinetInput *out)
     g_cab.buttons = g_auto | (g_scripted ? 0 : g_held | g_pad_held | raw_held | remote_held);
     *out = g_cab;
     if (!g_scripted) out->buttons |= g_cab_latch;
+#ifdef HOTD4_DESKTOP_PAUSE
+    out->buttons |= raw_shake_buttons();
+#endif
     if(!game_profile()->joystick)out->buttons=gameplay_offscreen_buttons(out->buttons,gameplay_offscreen_reload(),g_mouse_x,g_mouse_y,g_gun2_on,g_gun2_px,g_gun2_py,g_win.w,g_win.h);
     if(host_solo_player()){
         out->buttons=solo_player_buttons(out->buttons,1);

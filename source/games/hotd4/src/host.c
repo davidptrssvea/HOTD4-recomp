@@ -91,7 +91,10 @@ static void h_gun_mainproc(CPU *c)
 {
     uint32_t input=c->edx,player=c->ecx&0xff;
     push32(c,rd32(c->esp-4));lifted_gun_mainproc(c);
-    if(player<2)wr32(input+0x0c,(host_cabinet_buttons() & (player?CAB_P2_RELOAD:CAB_P1_RELOAD))!=0);
+    if (player < 2) {
+        unsigned reload = player ? CAB_P2_RELOAD : CAB_P1_RELOAD;
+        wr32(input + 0x0c, (host_cabinet_buttons() & reload) || host_lightgun_shake(player));
+    }
 }
 static void install_gun_reload_policy(void)
 {
@@ -149,7 +152,9 @@ static void h_gun_accel(CPU *c)
         v = shake ? 1.0f : 0.0f;
     } else {
         if (host_cabinet_buttons() & (pl ? CAB_P2_RELOAD : CAB_P1_RELOAD)) left[pl] = 15;
-        v = left[pl] ? 1.0f : 0.0f;
+        /* A lightgun gesture supplies a short acceleration pulse. Only the
+         * regular Reload input gets the existing quarter-second extension. */
+        v = left[pl] || host_lightgun_shake(pl) ? 1.0f : 0.0f;
         if (left[pl]) left[pl]--;
     }
     uint32_t bits; memcpy(&bits, &v, 4);

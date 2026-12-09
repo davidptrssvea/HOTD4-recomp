@@ -47,3 +47,34 @@ static inline int mouse_shake_pulse(const MouseShake *s, uint32_t now)
 {
     return s->pulses && (int32_t)(s->pulse_until - now) > 0;
 }
+
+/* Optical guns provide aim coordinates. Normalize their movement to a fixed
+ * playfield so a gesture takes the same screen travel at every resolution. */
+typedef struct {
+    MouseShake motion;
+    int x, y, tracking;
+    uint32_t last_motion;
+} LightgunShake;
+
+static inline void lightgun_shake_reset(LightgunShake *s) { memset(s, 0, sizeof *s); }
+
+static inline void lightgun_shake_sample(LightgunShake *s, int x, int y, int width, int height, uint32_t now)
+{
+    if (x < 0 || y < 0 || x >= width || y >= height) {
+        lightgun_shake_reset(s);
+        return;
+    }
+    x = (int)((int64_t)x * 480 / width);
+    y = (int)((int64_t)y * 360 / height);
+    int dx = x - s->x, dy = y - s->y;
+    if (s->tracking && !dx && !dy) return;
+    /* The first sample, tracking gaps and optical jumps only re-anchor aim. */
+    if (!s->tracking || now - s->last_motion > 120 || dx < -120 || dx > 120 || dy < -90 || dy > 90)
+        mouse_shake_reset(&s->motion);
+    else
+        mouse_shake_motion(&s->motion, dx, dy, now);
+    s->x = x;
+    s->y = y;
+    s->tracking = 1;
+    s->last_motion = now;
+}

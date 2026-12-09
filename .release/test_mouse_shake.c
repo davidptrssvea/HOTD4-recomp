@@ -43,6 +43,31 @@ int main(void)
     mouse_shake_motion(&s, 28, 0, UINT32_MAX - 10);
     assert(mouse_shake_pulse(&s, 5));
     assert(!mouse_shake_pulse(&s, 30));
+    LightgunShake gun[2];
+    lightgun_shake_reset(&gun[0]);
+    lightgun_shake_reset(&gun[1]);
+    const int horizontal[] = {300, 385, 300, 385};
+    for (unsigned i = 0; i < 4; ++i)
+        lightgun_shake_sample(&gun[0], horizontal[i], 250, 960, 540, 20 * i);
+    assert(mouse_shake_pulse(&gun[0].motion, 60));
+    assert(!mouse_shake_pulse(&gun[1].motion, 60));
+    lightgun_shake_sample(&gun[0], -1, 250, 960, 540, 61);
+    assert(!mouse_shake_pulse(&gun[0].motion, 61));
+    for (unsigned i = 0; i < 4; ++i)
+        lightgun_shake_sample(&gun[1], 1200, horizontal[i] * 4, 3840, 2160, 100 + 20 * i);
+    assert(mouse_shake_pulse(&gun[1].motion, 160));
+    lightgun_shake_reset(&gun[1]);
+    for (unsigned i = 0; i < 6; ++i)
+        lightgun_shake_sample(&gun[1], 300 + 350 * (i % 2), 250, 960, 540, 20 * i);
+    assert(!mouse_shake_pulse(&gun[1].motion, 100));
+    lightgun_shake_reset(&gun[1]);
+    for (unsigned i = 0; i < 4; ++i)
+        lightgun_shake_sample(&gun[1], horizontal[i], 250, 960, 540, 150 * i);
+    assert(!mouse_shake_pulse(&gun[1].motion, 450));
+    lightgun_shake_reset(&gun[1]);
+    for (unsigned i = 0; i < 40; ++i)
+        lightgun_shake_sample(&gun[1], 300 + 3 * (i % 2), 250, 960, 540, 20 * i);
+    assert(!mouse_shake_pulse(&gun[1].motion, 780));
     puts("Mouse shake: deliberate horizontal/vertical gestures, jitter, sweeps, timing, resets and clock wrap passed.");
     return 0;
 }

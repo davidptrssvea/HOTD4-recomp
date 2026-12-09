@@ -279,6 +279,7 @@ function Show-Hotd4StartMenu {
                         <ComboBox Height="36" Margin="0,4,0,6" Name="Gun1"/>
                         <Label Name="Gun2Label" Margin="0,0,0,6" Content="Player 2 Device" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=Gun2}"/>
                         <ComboBox Height="36" Margin="0,4,0,6" Name="Gun2"/>
+                        <CheckBox Name="LightgunShake" Content="Lightgun Shake to Reload / Escape Grabs (Preview)" Foreground="#F0EFEB" FontSize="14" Margin="0,4,0,8" ToolTip="Shake the tracked lightgun back and forth while aiming at the screen. Applies after restarting the game."/>
                         <Label Content="Anti-Aliasing" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=AntiAliasing}"/>
                         <ComboBox Height="36" Margin="0,4,0,8" Name="AntiAliasing"/>
                         <Label Content="V-Sync" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=VSync}"/>
@@ -446,7 +447,7 @@ function Show-Hotd4StartMenu {
 
     $controls = @{}
     foreach ($name in 'MainPage','ChapterPage','OptionsPage','Arcade','Chapters','Options','Quit','ChapterList',
-            'Gun1Label','SoloPlayer','SoloPlayerHint','GameplayPage','GameplayOpen','OffscreenReload','BloodSplatter','FreePlay','MuteCreditSounds','SaveGameplay','GameplayBack','BindingsPage','BindingsOpen','BindingsList','BindingsStatus','SaveBindings','BindingsBack','ResetBindings','CancelBinding','ControlSummary','ControlSummaryList','ChapterHelp','AaGuide','Achievements','ModelViewer','AchievementsPage','AchievementProgress','AchievementList','AchievementScroll','AchievementsBack','AchievementTotal','AchievementPercent','AchievementProgressFill','AchievementEndings','AchievementBronzeIcon','AchievementBronzeCount','AchievementSilverIcon','AchievementSilverCount','AchievementGoldIcon','AchievementGoldCount','AchievementAll','AchievementUnlocked','AchievementLocked','AchievementEmptyPanel','AchievementEmpty','AchievementEmptyHint','AchievementEmptyStar','InputGuide','CoopGuide','RawGuide','InputPage','InputOptions','InputMode','GeneralInputHelp','KeyboardHelp','Gun1','Gun2','Gun2Label','AntiAliasing','VSync','Aspect','MouseSpeed','MouseSmoothing','SaveInput','InputBack','ChapterBack','OptionsBack','SaveOptions','Resolution','DisplayMode','Hud','CrosshairStyle','CrosshairSize','CrosshairColor','CrosshairPreview','CrosshairPreviewImage','CrosshairPreviewLabel','Sinden','SindenWidth','SindenFrame','SindenInner','Hint') {
+            'Gun1Label','SoloPlayer','SoloPlayerHint','GameplayPage','GameplayOpen','OffscreenReload','BloodSplatter','FreePlay','MuteCreditSounds','SaveGameplay','GameplayBack','BindingsPage','BindingsOpen','BindingsList','BindingsStatus','SaveBindings','BindingsBack','ResetBindings','CancelBinding','ControlSummary','ControlSummaryList','ChapterHelp','AaGuide','Achievements','ModelViewer','AchievementsPage','AchievementProgress','AchievementList','AchievementScroll','AchievementsBack','AchievementTotal','AchievementPercent','AchievementProgressFill','AchievementEndings','AchievementBronzeIcon','AchievementBronzeCount','AchievementSilverIcon','AchievementSilverCount','AchievementGoldIcon','AchievementGoldCount','AchievementAll','AchievementUnlocked','AchievementLocked','AchievementEmptyPanel','AchievementEmpty','AchievementEmptyHint','AchievementEmptyStar','InputGuide','CoopGuide','RawGuide','LightgunShake','InputPage','InputOptions','InputMode','GeneralInputHelp','KeyboardHelp','Gun1','Gun2','Gun2Label','AntiAliasing','VSync','Aspect','MouseSpeed','MouseSmoothing','SaveInput','InputBack','ChapterBack','OptionsBack','SaveOptions','Resolution','DisplayMode','Hud','CrosshairStyle','CrosshairSize','CrosshairColor','CrosshairPreview','CrosshairPreviewImage','CrosshairPreviewLabel','Sinden','SindenWidth','SindenFrame','SindenInner','Hint') {
         $controls[$name] = $window.FindName($name)
     }
 
@@ -591,12 +592,15 @@ function Show-Hotd4StartMenu {
             if($id -eq $inputState[$field]){$controls[$field].SelectedItem=$item}
         }
     }
+    $lightgunShakePath=Join-Path $RecompDir 'lightgun-shake.txt'
+    $controls.LightgunShake.IsChecked=[IO.File]::Exists($lightgunShakePath) -and [IO.File]::ReadAllText($lightgunShakePath).Trim() -eq '1'
     $defaultInputHelp=$controls.GeneralInputHelp.Text
     $updateDeviceFields = {
         $mode=if($null -ne $controls.InputMode.SelectedItem){[string]$controls.InputMode.SelectedItem.Tag}else{'1'}
         $controls.KeyboardHelp.Visibility=if($mode -eq '5'){'Visible'}else{'Collapsed'}
         $controls.GeneralInputHelp.Text=if($mode -eq '6'){'Gamepad: either stick aims. RT / A shoots, X / LB reloads, LT / B throws a grenade, Y / RB changes fire mode, and Menu starts. Click the left stick for a credit. View pauses. Restart after changing input mode.'}elseif($mode -eq '5'){'Use arrows for P1 and WASD for P2. P1 Shoot / Reload / Grenade: Right Ctrl / Right Shift / Right Alt. P2: Space / Q / E. Coin / Start: 5 / 1 for P1, 6 / 2 for P2. Customize all keys in Key Bindings. Restart after changing input mode.'}else{$defaultInputHelp}
         $controls.Gun1.IsEnabled=$mode -in '2','3','4'
+        $controls.LightgunShake.IsEnabled=$mode -in '2','3','4'
         $controls.Gun2.IsEnabled=$mode -eq '2'
         $controls.Gun2.Visibility=if($mode -in '3','4','5','6'){'Collapsed'}else{'Visible'}
         $controls.Gun1.Visibility=$controls.Gun1Label.Visibility=$controls.Gun2Label.Visibility=if($mode -in '5','6'){'Collapsed'}else{'Visible'}
@@ -819,6 +823,7 @@ function Show-Hotd4StartMenu {
     $controls.InputOptions.Add_Click({ & $showPage 'InputPage' })
     $controls.InputBack.Add_Click({ & $showPage 'OptionsPage' })
     $controls.SaveInput.Add_Click({
+        [IO.File]::WriteAllText($lightgunShakePath,[string][int][bool]$controls.LightgunShake.IsChecked)
         foreach($field in 'InputMode','Gun1','Gun2','AntiAliasing','VSync','MouseSpeed','MouseSmoothing') {
             $selected = [string]$controls[$field].SelectedItem.Tag
             if ($field -in 'MouseSpeed','MouseSmoothing' -and $selected -eq $inputState[$field]) { continue }
@@ -916,9 +921,13 @@ function Show-Hotd4StartMenu {
             }
         }
     } )
-    [void](Add-Hotd4GameSwitcher $window $controls.MainPage $RecompDir Normal $controls.Arcade $controls.Options)
-    . (Join-Path $RecompDir 'hotd-update.ps1')
-    Add-HotdUpdater $window $controls.MainPage $RecompDir Normal
+    $versionPath=Join-Path $RecompDir 'hotd-update-version.txt'
+    $preview=[IO.File]::Exists($versionPath) -and [IO.File]::ReadAllText($versionPath).Trim() -like '*-sinden-shake-preview.*'
+    if (!$preview) {
+        [void](Add-Hotd4GameSwitcher $window $controls.MainPage $RecompDir Normal $controls.Arcade $controls.Options)
+        . (Join-Path $RecompDir 'hotd-update.ps1')
+        Add-HotdUpdater $window $controls.MainPage $RecompDir Normal
+    }
     [void] $window.ShowDialog()
     if ($null -ne $state.Mode) { return $state }
 }

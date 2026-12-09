@@ -127,6 +127,10 @@ The in-game display shows your current **P1 TOTAL**, a separate **P2 TOTAL** whe
 
 Scores follow the original game rules: qualify for the ranking and confirm your initials when prompted. The arcade saves that ranking in the cabinet NVRAM, which survives normal restarts and installer updates. Chapter practice uses a temporary cabinet copy and does not replace your arcade records. The display reads the existing ranking; it does not add a separate score database or alter scoring rules.
 
+## Experimental lightgun shake
+
+In **Settings > Graphics / Input**, select **Lightgun (Raw Input)** and enable **Lightgun Shake to Reload / Escape Grabs (Preview)**. Save and restart. Keep the Sinden tracking the screen and shake the gun quickly back and forth. Each assigned lightgun is tracked separately. The preview setting is off by default.
+
 ## Key bindings and controls overview
 
 Open **Settings > Key Bindings** to change Add Coin, Start, Shoot, Reload / Shake, Grenade, Fire Mode, Test Menu, Service, Mute, Pause, Restart, Fullscreen, Toggle Crosshair and Mouse Lock. P1 and P2 have separate coin/start bindings. Click an action and press the desired key, then choose **Save & Back**. Mouse buttons can be assigned to the four shooting actions. Duplicate assignments are rejected. **Reset Defaults** restores the factory keys; save to apply.

@@ -7,11 +7,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "006e48ccd08c259da39af36e0f672c8e1cc5027d23b759be521222e36238c3cf"
+      "sha256": "aa9d21c0ebfdf8654d4b3ce738008ad75444591ed9a7a1b6e41b1ec7d2ccc10a"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "b1962f8601f4e22aa8af4a541dada66e21d701e5a24bc4fa00eec2122c3593ea"
+      "sha256": "c8ccf978b5bd0719d2fb734f70c15f2964344ad60b0fc5c99daf49b8bf6d0d2b"
     },
     {
       "path": "Setup.cmd",
@@ -39,7 +39,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "dfe90511ce827159cf93bfc24f347b2977144122e8f20e839788efbf3f207b88"
+      "sha256": "e04e07f4be1ac8c0ad0e15d235c26c1c99d2eb0747ab8da03ded1921333771f4"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -263,7 +263,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "a4bc07ccd672c40b142a7b530803b96b8338b1c47f64df93292cd41f3c3acb87"
+      "sha256": "16bc5ac234e944025617ef34285b4ba04d0b132b4e74e77d665185ec48a8ffd0"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -295,7 +295,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
-      "sha256": "3054581af780db716ddcde23056465a4b0250e0da6fe2131446e4f9a7c2182fe"
+      "sha256": "ed7947d2bb6900bf7dc425feb67783922c7d6825b5c329ae1d1468fa702d3b88"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/keyboard_aim.h",
@@ -303,11 +303,11 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "3dcf8ff42ef6fb85714d7afde77f491e3d09dec847bd4f4688a73e99680c3688"
+      "sha256": "dd48327c0637be8be8c2e617e7465f92d99693afa0f340604e5deeaf6004e30a"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",
-      "sha256": "30047f678eaffc3e3b4c5c859dcf3a4ecb86e51acafdc5f9fdac008fac8b6508"
+      "sha256": "6d5a02d253c52cd83fc3827682daf99656f0a7f0ae1cfe9ec1f6e660f8842d04"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/native_crosshair.h",
@@ -571,7 +571,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "0629a409e0d835857f00227bf340c839043d60271122744f71a67170f0c700be"
+      "sha256": "dd89c3f702d796fd5eb965b9719990a32104b72843e8203cd7b90d3ad9de30f0"
     },
     {
       "path": "tools/build_support.py",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "cf7539b821f1562280a1644db01293fa9217943f89501cd4a63b7fe4f27e437f"
+      "sha256": "50faa10ed9fad424506c8a8ac6c1f263b8fdbee46e556670ceaeac157e53d082"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1547,7 +1547,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "f0d037f65a6c101139ab9973848c8fc51fb70ce98151bb0753bf8bcc437e31e4"
+      "sha256": "20c5e1cff7ca0d5fa0a5bb618eecfbd8e2ca89d6e8616f6f84366ddab38809a2"
     },
     {
       "path": "ui/lindbergh.ini",
