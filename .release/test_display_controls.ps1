@@ -25,7 +25,7 @@ foreach($edition in @($edition)){
   if(!(Test-Path -LiteralPath (Join-Path $uiSource $required.Name) -PathType Leaf)){throw "Incomplete launcher installation: $($required.Name) is missing from $uiSource"}
  }
  foreach($p in Get-ChildItem -LiteralPath $uiSource -File){Copy-Item -LiteralPath $p.FullName -Destination $fixture -Force}
- foreach($name in 'arcade-free-play.txt','arcade-mute-credit-sounds.txt'){
+ foreach($name in 'arcade-free-play.txt','arcade-mute-credit-sounds.txt','lightgun-shake.txt'){
   [IO.File]::Delete((Join-Path $fixture $name))
  }
  $ini=Join-Path $fixture 'lindbergh.ini'
@@ -62,10 +62,12 @@ foreach($edition in @($edition)){
 
   & $show $(if($edition -eq 'EX'){'GraphicsPage'}else{'OptionsPage'})
   $w.UpdateLayout()
-  if(!$w.FindName('Updates')){
-   $updates=@($ui.MainPage.Children | Where-Object { $_.Name -eq 'Updates' })
-   if($updates.Count -ne 1){throw "$edition updater did not initialize"}
-  }
+  $updates=@($ui.MainPage.Children | Where-Object { $_.Name -eq 'Updates' })
+  $hasUpdater=$null -ne $w.FindName('Updates') -or $updates.Count -eq 1
+  $version=[IO.File]::ReadAllText((Join-Path $fixture 'hotd-update-version.txt')).Trim()
+  $isShakePreview=$edition -eq 'Normal' -and $version -like '*-sinden-shake-preview.*'
+  if($isShakePreview -and $hasUpdater){throw 'Sinden preview exposed the stable updater'}
+  if(!$isShakePreview -and !$hasUpdater){throw "$edition updater did not initialize"}
   if([string]$ui.VSync.SelectedItem.Tag -ne $script:Expected){throw "$edition V-sync did not load $script:Expected"}
   if($edition -ne 'EX'){
    if(!$ui.OptionsPage.IsAncestorOf($ui.Aspect) -or $ui.InputPage.IsAncestorOf($ui.Aspect) -or !$ui.Aspect.IsVisible){throw "$edition Aspect Ratio is not visible on Settings"}
@@ -104,7 +106,18 @@ foreach($edition in @($edition)){
   $gamepadTag=if($edition -eq 'EX'){'5'}else{'6'}
   $gamepad=@($ui.InputMode.Items | Where-Object Tag -eq $gamepadTag)
   if($gamepad.Count -ne 1 -or $gamepad[0].Content -notlike 'Gamepad*'){throw "$edition gamepad mode is missing"}
+  if($isShakePreview){
+   if([bool]$ui.LightgunShake.IsChecked -ne ($script:Expected -eq '1')){throw 'Lightgun shake did not load the saved value'}
+   $ui.InputMode.SelectedItem=@($ui.InputMode.Items | Where-Object Tag -eq '2')[0]
+   if(!$ui.LightgunShake.IsEnabled){throw 'Raw Input did not enable the lightgun shake setting'}
+   $ui.LightgunShake.IsChecked=$script:Choose -eq '1'
+   Click $ui.SaveInput
+   $shakePath=Join-Path $fixture 'lightgun-shake.txt'
+   if([IO.File]::ReadAllText($shakePath).Trim() -ne $script:Choose){throw 'Lightgun shake did not save'}
+   & $show 'InputPage'
+  }
   $ui.InputMode.SelectedItem=$gamepad[0]
+  if($isShakePreview -and $ui.LightgunShake.IsEnabled){throw 'Gamepad activated lightgun shake'}
   if($ui.Gun1.IsEnabled -or $ui.Gun2.IsEnabled){throw "$edition gamepad mode exposed raw gun assignment"}
   if($edition -eq 'EX'){Click $ui.DevicesBack;Click $ui.Save}else{Click $ui.SaveInput}
   if([IO.File]::ReadAllText((Join-Path $fixture 'input-profile.txt')).Trim() -ne $gamepadTag){

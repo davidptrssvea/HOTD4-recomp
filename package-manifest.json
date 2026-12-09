@@ -11,7 +11,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "c8ccf978b5bd0719d2fb734f70c15f2964344ad60b0fc5c99daf49b8bf6d0d2b"
+      "sha256": "88ebdbc3be7d2324fd6478ca5f152bbcd160342b6bacc9e8c6490e878a09b07e"
     },
     {
       "path": "Setup.cmd",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "50faa10ed9fad424506c8a8ac6c1f263b8fdbee46e556670ceaeac157e53d082"
+      "sha256": "33045f0fe2dfd8d8b58ff6050872ebdef62f456cd0a320879e4c8f15aaf6d93a"
     },
     {
       "path": "ui/hotd-update.ps1",
