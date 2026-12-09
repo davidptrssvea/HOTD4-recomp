@@ -20,7 +20,8 @@
         @('kb2_reload','P2 Reload / Shake (Keyboard)',113),
         @('kb2_grenade','P2 Grenade (Keyboard)',101),
         @('kb2_firemode','P2 Fire Mode (Keyboard)',9),
-        @('kb_service','Service (Keyboard)',1073741891)
+        @('kb_service','Service (Keyboard)',1073741891),
+        @('p2_grenade','P2 Grenade Shortcut',0)
     )
 }
 function Read-Hotd4Controls([string]$RecompDir){
@@ -36,18 +37,18 @@ function Read-Hotd4Controls([string]$RecompDir){
     }}
     $file=Join-Path $RecompDir 'controls-profile.txt';$custom=$false
     if([IO.File]::Exists($file)){$lines=[IO.File]::ReadAllLines($file);if($lines.Count -and $lines[0] -eq 'HOTD4-CONTROLS-1'){
-        $custom=$true;foreach($line in $lines){if($line -match '^(\w+) (-?\d+)$'){$k=$Matches[1];$v=[int]$Matches[2];if($values.Contains($k) -and ($v -gt 0 -or ($k -in 'trigger','reload','action','firemode' -and $v -ge -5 -and $v -lt 0))){$values[$k]=$v}}}
+        $custom=$true;foreach($line in $lines){if($line -match '^(\w+) (-?\d+)$'){$k=$Matches[1];$v=[int]$Matches[2];if($values.Contains($k) -and ($v -gt 0 -or ($k -eq 'p2_grenade' -and $v -eq 0) -or ($k -in 'trigger','reload','action','firemode' -and $v -ge -5 -and $v -lt 0))){$values[$k]=$v}}}
     }}
     @{Values=$values;Custom=$custom}
 }
 function Test-Hotd4BindingConflict([string]$A,[string]$B){
-    $normal=@('trigger','reload','action','firemode','service')
+    $normal=@('trigger','reload','action','firemode','service','p2_grenade')
     return !(($A -in $normal -and $B.StartsWith('kb')) -or ($B -in $normal -and $A.StartsWith('kb')))
 }
 function Write-Hotd4Controls([string]$RecompDir,$Values){
     $catalog=@(Get-Hotd4ControlCatalog)
-    foreach($row in $catalog){$v=[int]$Values[$row[0]];if(!$v -or ($v -lt 0 -and $row[0] -notin 'trigger','reload','action','firemode')){throw "Choose a keyboard key for $($row[1])."}
-        foreach($other in $catalog){if($other[0] -ne $row[0] -and [int]$Values[$other[0]] -eq $v -and (Test-Hotd4BindingConflict $row[0] $other[0])){throw "Duplicate binding: $($row[1]) and $($other[1])."}}
+    foreach($row in $catalog){$v=[int]$Values[$row[0]];if(($v -eq 0 -and $row[0] -ne 'p2_grenade') -or ($v -lt 0 -and $row[0] -notin 'trigger','reload','action','firemode')){throw "Choose a keyboard key for $($row[1])."}
+        foreach($other in $catalog){if($v -ne 0 -and $other[0] -ne $row[0] -and [int]$Values[$other[0]] -eq $v -and (Test-Hotd4BindingConflict $row[0] $other[0])){throw "Duplicate binding: $($row[1]) and $($other[1])."}}
     }
     $text="HOTD4-CONTROLS-1`n";foreach($row in Get-Hotd4ControlCatalog){$text+="$($row[0]) $($Values[$row[0]])`n"}
     $dest=Join-Path $RecompDir 'controls-profile.txt';$temp=$dest+'.new'
@@ -55,6 +56,7 @@ function Write-Hotd4Controls([string]$RecompDir,$Values){
     if([IO.File]::Exists($dest)){[IO.File]::Replace($temp,$dest,[NullString]::Value)}else{[IO.File]::Move($temp,$dest)}
 }
 function Get-Hotd4BindingName([int]$Value){
+    if($Value -eq 0){return 'Unbound'}
     $names=@{(-1)='Left Mouse';(-2)='Middle Mouse';(-3)='Right Mouse';(-4)='Mouse X1';(-5)='Mouse X2';13='Enter';27='Esc';32='Space';9='Tab';8='Backspace';127='Delete';1073741903='Right';1073741904='Left';1073741905='Down';1073741906='Up';1073741897='Insert';1073741898='Home';1073741901='End';1073741899='Page Up';1073741902='Page Down';1073742048='Left Ctrl';1073742049='Left Shift';1073742050='Left Alt';1073742052='Right Ctrl';1073742053='Right Shift';1073742054='Right Alt';1073741881='Caps Lock';1073741896='Pause/Break';1073741894='Print Screen';1073741895='Scroll Lock';1073741907='Num Lock';1073741908='Num /';1073741909='Num *';1073741910='Num -';1073741911='Num +';1073741912='Num Enter';1073741922='Num 0';1073741923='Num .'}
     if($names.ContainsKey($Value)){return $names[$Value]}
     if($Value -ge 1073741882 -and $Value -le 1073741893){return 'F'+($Value-1073741881)}

@@ -616,6 +616,7 @@ function Show-Hotd4StartMenu {
     . (Join-Path $RecompDir 'hotd4-controls.ps1')
     $bindingState=@{Data=(Read-Hotd4Controls $RecompDir);Working=$null;Capture=-1;Buttons=@{};Labels=@{};Status='Keyboard mode uses separate P1/P2 controls below. Shared Shoot / Reload / Grenade and Service apply to mouse/gun modes. Coin / Start and system keys are common.'}
     $catalog=@(Get-Hotd4ControlCatalog)
+    $p2GrenadeIndex=$catalog.Count-1
     $refreshBindings={
         $controls.ControlSummaryList.Children.Clear()
         $soloFile=Join-Path $RecompDir 'solo-player.txt'
@@ -627,9 +628,9 @@ function Show-Hotd4StartMenu {
             $bindingState.Labels[$i].Text=$text
             [Windows.Automation.AutomationProperties]::SetName($bindingState.Buttons[$i],"Bind $text")
         }}
-        $summary=if($inputState.InputMode -eq '5'){@(0,1,20,21,22,23,16,17,18,19,6,7,28,29,30,31,24,25,26,27)}else{@(0..15)}
-        $half=[int]($summary.Count/2);$controls.ControlSummaryList.Rows=$half
-        foreach($order in 0..($half-1)){foreach($offset in 0,$half){$i=$summary[$order+$offset];$row=$catalog[$i]
+        $summary=if($inputState.InputMode -eq '5'){@(0,1,20,21,22,23,16,17,18,19,6,7,28,29,30,31,24,25,26,27)}else{@(0..15)+$p2GrenadeIndex}
+        $half=[int][Math]::Ceiling($summary.Count/2);$controls.ControlSummaryList.Rows=$half
+        foreach($order in 0..($half-1)){foreach($offset in 0,$half){if($order+$offset -ge $summary.Count){continue};$i=$summary[$order+$offset];$row=$catalog[$i]
             $grid=[Windows.Controls.Grid]::new();$grid.Margin=[Windows.Thickness]::new(0,3,16,3)
             $label=[Windows.Controls.TextBlock]::new();$label.Text=$row[1];if($kateGuide){$label.Text=$label.Text.Replace('(P1)','(@)').Replace('(P2)','(P1)').Replace('(@)','(P2)')};$label.FontSize=14;$label.Foreground=[Windows.Media.Brushes]::LightGray
             $key=[Windows.Controls.TextBlock]::new();$key.Text=Get-Hotd4ControlSummary $bindingState.Data $i;$key.FontSize=14;$key.Foreground=[Windows.Media.BrushConverter]::new().ConvertFromString('#E9C38A');$key.HorizontalAlignment='Right'
@@ -640,20 +641,23 @@ function Show-Hotd4StartMenu {
     }
     $assignBinding={param([int]$Value)
         $i=$bindingState.Capture;if($i -lt 0 -or !$Value){return}
+        if($i -eq $p2GrenadeIndex -and $Value -eq 127){
+            $bindingState.Working['p2_grenade']=0;$bindingState.Capture=-1;$bindingState.Status='Shortcut cleared. Save to apply.';& $refreshBindings;return
+        }
         if($Value -lt 0 -and $i -notin 2,3,4,5){$bindingState.Status='Choose a keyboard key for this action.';& $refreshBindings;return}
         foreach($other in 0..($catalog.Count-1)){if($other -ne $i -and $bindingState.Working[$catalog[$other][0]] -eq $Value -and (Test-Hotd4BindingConflict $catalog[$i][0] $catalog[$other][0])){$bindingState.Status="$(Get-Hotd4BindingName $Value) is already assigned to $($bindingState.Labels[$other].Text). Choose another key.";& $refreshBindings;return}}
         $bindingState.Working[$catalog[$i][0]]=$Value;$bindingState.Capture=-1;$bindingState.Status='Binding changed. Save to apply.';& $refreshBindings
     }
     foreach($group in 0,1){
         $heading=[Windows.Controls.TextBlock]::new();$heading.Text=if($group){'Keyboard Players (Keyboard input mode)'}else{'Common / Mouse / Lightgun'};$heading.FontSize=18;$heading.Foreground=[Windows.Media.Brushes]::LightGoldenrodYellow;$heading.Margin=[Windows.Thickness]::new(0,8,0,8);[void]$controls.BindingsList.Children.Add($heading)
-        $groupGrid=[Windows.Controls.Primitives.UniformGrid]::new();$groupGrid.Columns=2;$groupGrid.Rows=if($group){9}else{8};[void]$controls.BindingsList.Children.Add($groupGrid)
-        $indices=if($group){@(16,24,17,25,18,26,19,27,20,28,21,29,22,30,23,31,32)}else{@(0,8,1,9,2,10,3,11,4,12,5,13,6,14,7,15)}
+        $groupGrid=[Windows.Controls.Primitives.UniformGrid]::new();$groupGrid.Columns=2;$groupGrid.Rows=9;[void]$controls.BindingsList.Children.Add($groupGrid)
+        $indices=if($group){@(16,24,17,25,18,26,19,27,20,28,21,29,22,30,23,31,32)}else{@(0,8,1,9,2,10,3,11,4,$p2GrenadeIndex,5,12,6,13,7,14,15)}
         foreach($i in $indices){
         $grid=[Windows.Controls.Grid]::new();$grid.Margin=[Windows.Thickness]::new(0,0,16,7)
         $label=[Windows.Controls.TextBlock]::new();$label.Text=$catalog[$i][1];$label.FontSize=16;$label.VerticalAlignment='Center';$label.Margin=[Windows.Thickness]::new(12,0,0,0)
         $button=[Windows.Controls.Button]::new();$button.Width=205;$button.Height=38;$button.FontSize=15;$button.HorizontalAlignment='Right';$button.Tag=$i;$button.Margin=[Windows.Thickness]::new(0)
         [Windows.Automation.AutomationProperties]::SetName($button,"Bind $($catalog[$i][1])")
-        $button.Add_Click({param($sender,$eventArgs) $bindingState.Capture=[int]$sender.Tag;$bindingState.Status=if($bindingState.Capture -eq 11){'Press a key. Escape binds Esc; Cancel Capture stops.'}else{'Press a key (Esc cancels). Mouse buttons can bind Shoot, Reload, Grenade or Fire Mode.'};& $refreshBindings})
+        $button.Add_Click({param($sender,$eventArgs) $bindingState.Capture=[int]$sender.Tag;$bindingState.Status=if($bindingState.Capture -eq 11){'Press a key. Escape binds Esc; Cancel Capture stops.'}elseif($bindingState.Capture -eq $p2GrenadeIndex){'Press a key. Delete clears the shortcut. Esc cancels.'}else{'Press a key (Esc cancels). Mouse buttons can bind Shoot, Reload, Grenade or Fire Mode.'};& $refreshBindings})
         $bindingState.Buttons[$i]=$button;$bindingState.Labels[$i]=$label;[void]$grid.Children.Add($label);[void]$grid.Children.Add($button);[void]$groupGrid.Children.Add($grid)
     }}
     $openBindings={

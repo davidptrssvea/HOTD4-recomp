@@ -7,11 +7,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "f1c25ba052d3c0d9c0b66207ee7123bfc8cf8602c73c59115a24f8f597aa7e8a"
+      "sha256": "006e48ccd08c259da39af36e0f672c8e1cc5027d23b759be521222e36238c3cf"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "fe3f3f8a37e61d4b226fae63623b21a79b398cf127f46108eb7d1feaf798673d"
+      "sha256": "b1962f8601f4e22aa8af4a541dada66e21d701e5a24bc4fa00eec2122c3593ea"
     },
     {
       "path": "Setup.cmd",
@@ -95,7 +95,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/controls_menu.h",
-      "sha256": "31aadfd2c2c8e98f4bd3266c90b14c86cb5291d2c78bb4d91e7fb239dd32a28b"
+      "sha256": "a8b30bc4931f808db84e4f00a5c0155b454297846aeaacd84c46dd43349fe6c6"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/coop_mouse.h",
@@ -263,7 +263,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "33b46aecb65eb3e6c529d7ba93a50e2ac6ece8e4815a67266c1370c814a82291"
+      "sha256": "a4bc07ccd672c40b142a7b530803b96b8338b1c47f64df93292cd41f3c3acb87"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -287,7 +287,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hotd4_controls.h",
-      "sha256": "7ad4a12bbc5d0fe554ac0cec1172769e6282c79a9a2238f01009e4ea4c7496ad"
+      "sha256": "d79d9d6e92d9952c1f6c9dfc5577817c90683de2acd7a7536a1b502e3bbd2133"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hud_widen.c",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "f49424fca97348d3bf2b1232d3ff516ddb507dffddbd737883970aba83cfef32"
+      "sha256": "cf7539b821f1562280a1644db01293fa9217943f89501cd4a63b7fe4f27e437f"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1515,7 +1515,7 @@
     },
     {
       "path": "ui/hotd4-controls.ps1",
-      "sha256": "9487a7f4868ce6a392feb4ebadbcb3135c684912ab32050061e32dead5d31610"
+      "sha256": "73ddb4474e8c1c16ddf76e6cae60c2b075c3d775b43d27a436f33e575ed3861c"
     },
     {
       "path": "ui/hotd4-display.ps1",
@@ -1547,7 +1547,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "0a1360d7147c25b29e1a861973eabee6cbfda2955053b64509ec3a2ad6360215"
+      "sha256": "f0d037f65a6c101139ab9973848c8fc51fb70ce98151bb0753bf8bcc437e31e4"
     },
     {
       "path": "ui/lindbergh.ini",

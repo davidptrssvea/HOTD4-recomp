@@ -14,7 +14,18 @@ function Click($b){$b.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Control
 $legacy=Join-Path $base 'legacy';[void][IO.Directory]::CreateDirectory($legacy)
 [IO.File]::WriteAllText((Join-Path $legacy 'controls-profile.txt'),"HOTD4-CONTROLS-1`ncoin1 57`nservice 115`n")
 $data=Read-Hotd4Controls $legacy
-Assert ($data.Values.Count -eq 33 -and $data.Values.coin1 -eq 57 -and $data.Values.service -eq 115 -and $data.Values.kb2_down -eq 115) 'Legacy bindings were not preserved with keyboard defaults'
+$expectedCount=if($special){33}else{34}
+Assert ($data.Values.Count -eq $expectedCount -and $data.Values.coin1 -eq 57 -and $data.Values.service -eq 115 -and $data.Values.kb2_down -eq 115) 'Legacy bindings were not preserved with keyboard defaults'
+if(!$special){
+ Assert ($data.Values.p2_grenade -eq 0) 'The new shortcut must be unbound in existing profiles'
+ $data.Values.p2_grenade=$data.Values.action
+ $failed=$false;try{Write-Hotd4Controls $legacy $data.Values}catch{$failed=$true}
+ Assert $failed 'P2 shortcut must not share the legacy grenade key'
+ $data.Values.p2_grenade=$data.Values.kb2_grenade
+ Write-Hotd4Controls $legacy $data.Values
+ Assert ((Read-Hotd4Controls $legacy).Values.p2_grenade -eq $data.Values.kb2_grenade) 'A keyboard-mode key can be reused in mouse/gun mode'
+ $data.Values.p2_grenade=0
+}
 Write-Hotd4Controls $legacy $data.Values
 $data.Values.kb1_up=$data.Values.kb2_up
 $failed=$false;try{Write-Hotd4Controls $legacy $data.Values}catch{$failed=$true}
@@ -42,8 +53,13 @@ $script:Inspect={
   Assert ([IO.File]::ReadAllText((Join-Path $base 'input-profile.txt')).Trim() -eq '5') 'Keyboard mode was not saved'
   Click $ui.BindingsOpen;$w.UpdateLayout()
   $buttons=@{};foreach($group in $ui.BindingsList.Children | Where-Object {$_ -is [Windows.Controls.Primitives.UniformGrid]}){foreach($grid in $group.Children){foreach($b in $grid.Children | Where-Object {$_ -is [Windows.Controls.Button]}){$buttons[[int]$b.Tag]=$b}}}
-  Assert ($buttons.Count -eq 33) 'Some bindings are missing from the menu'
-  foreach($pair in @(@(16,[Windows.Input.Key]::I),@(24,[Windows.Input.Key]::K))){
+  Assert ($buttons.Count -eq $expectedCount) 'Some bindings are missing from the menu'
+  $pairs=@(@(16,[Windows.Input.Key]::I),@(24,[Windows.Input.Key]::K))
+  if(!$special){
+   Assert ([string]$buttons[33].Content -eq 'Unbound') 'P2 shortcut is not shown as unbound'
+   $pairs+=,@(33,[Windows.Input.Key]::G)
+  }
+  foreach($pair in $pairs){
    $b=$buttons[$pair[0]];$b.BringIntoView();$w.UpdateLayout();Click $b
    $e=[Windows.Input.KeyEventArgs]::new([Windows.Input.Keyboard]::PrimaryDevice,[Windows.PresentationSource]::FromVisual($w),1,$pair[1]);$e.RoutedEvent=[Windows.UIElement]::PreviewKeyDownEvent;$w.RaiseEvent($e)
    Assert ($ui.BindingsStatus.Text -eq 'Binding changed. Save to apply.') ('Remapping failed: '+$ui.BindingsStatus.Text)
@@ -52,13 +68,23 @@ $script:Inspect={
   Click $ui.SaveBindings
   & $show 'MainPage';Preview $w 'main'
   $saved=Read-Hotd4Controls $base;Assert ($saved.Values.kb1_up -eq 105 -and $saved.Values.kb2_up -eq 107) 'Independent keyboard keys did not save'
+  if(!$special){Assert ($saved.Values.p2_grenade -eq 103) 'P2 grenade shortcut did not save'}
   Assert ($ui.ControlSummaryList.Rows -eq 10 -and $ui.ControlSummaryList.Children.Count -eq 20) 'Keyboard start-menu control summary is incorrect'
  }else{
   & $show 'InputPage';$w.UpdateLayout();Assert ([string]$ui.InputMode.SelectedItem.Tag -eq '5') 'Keyboard mode did not reload'
   Click $ui.BindingsOpen;$w.UpdateLayout();$saved=Read-Hotd4Controls $base
   Assert ($saved.Values.kb1_up -eq 105 -and $saved.Values.kb2_up -eq 107) 'Keyboard remaps did not reload'
+  if(!$special){
+   Assert ($saved.Values.p2_grenade -eq 103) 'P2 grenade shortcut did not reload'
+   $button=$ui.BindingsList.Children | Where-Object {$_ -is [Windows.Controls.Primitives.UniformGrid]} | ForEach-Object {$_.Children} | ForEach-Object {$_.Children} | Where-Object {$_ -is [Windows.Controls.Button] -and $_.Tag -eq 33}
+   Click $button
+   $e=[Windows.Input.KeyEventArgs]::new([Windows.Input.Keyboard]::PrimaryDevice,[Windows.PresentationSource]::FromVisual($w),1,[Windows.Input.Key]::Delete);$e.RoutedEvent=[Windows.UIElement]::PreviewKeyDownEvent;$w.RaiseEvent($e)
+   Assert ($ui.BindingsStatus.Text -eq 'Shortcut cleared. Save to apply.') 'Delete did not clear the optional shortcut'
+   Click $ui.SaveBindings
+   Assert ((Read-Hotd4Controls $base).Values.p2_grenade -eq 0) 'Cleared P2 shortcut did not save'
+  }
  }
  $w.Close()
 }
 for($i=0;$i -lt 2;$i++){$script:pass=$i;if($special){Show-Hotd4SPStartMenu $base 1280 720}else{Show-Hotd4StartMenu $base 1280 720}}
-"PASS $edition keyboard mode, all 33 controls, WPF remap/reopen, legacy profiles, conflicts and active summary"
+"PASS $edition keyboard mode, all $expectedCount controls, WPF remap/reopen, legacy profiles, conflicts and active summary"

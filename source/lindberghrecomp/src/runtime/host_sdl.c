@@ -576,6 +576,13 @@ static int cabinet_input(int bind, int down)
     int actions=ACT_COUNT;
 #ifdef HOTD4_DESKTOP_PAUSE
     actions=11;
+    if (!input_keyboard_active && hc_matches(HC_P2_GRENADE, bind)) {
+        /* Pulse the switch independently of held mouse, gun and gamepad buttons.
+         * Solo Kate swaps both cabinet players after this input is collected. */
+        if (down && !raw_suspended)
+            g_cab_latch |= host_solo_player() ? CAB_P1_ACTION : CAB_P2_ACTION;
+        return 1;
+    }
 #endif
     for (int a = 0; a < actions; a++)
         if (!(input_keyboard_active && ((a>=ACT_TRIGGER && a<=ACT_FIREMODE)||a==ACT_SERVICE)) && st->bind[a] == bind) { cabinet_action((HostAction)a, down); hit = 1; }
@@ -605,7 +612,7 @@ static void keyboard_publish(void)
 static int keyboard_event(int key,int down)
 {
  if(!input_keyboard_active||raw_suspended)return 0;
- for(int i=HC_KB1_UP;i<HC_COUNT;i++)if(hc_matches(i,key)){
+ for(int i=HC_KB1_UP;i<=HC_KB_SERVICE;i++)if(hc_matches(i,key)){
   if(i==HC_KB_SERVICE){cabinet_action(ACT_SERVICE,down);return 1;}
   int player=(i-HC_KB1_UP)/8,action=(i-HC_KB1_UP)%8;
   if(action<4)keyboard_aim_key(&keyboard_aim,player,1u<<action,down);

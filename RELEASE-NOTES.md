@@ -1,6 +1,5 @@
-# HOTD4 v1.3.25 – Music playback and SDL startup fixes
+# HOTD4 v1.3.26
 
-- Fixed intermittent music skips when a streaming audio loop reaches its buffer boundary. The reporter completed a playthrough with the test build and confirmed that music, gunshots, and voices played correctly. [Issue #22](https://github.com/davidptrssvea/HOTD4-recomp/issues/22#issuecomment-7236779396)
-- Fixed the Windows startup error **Failed loading SDL3 library** on installations built with SDL2's compatibility layer. Setup and the updater now place the matching SDL3 runtime beside the game when the toolchain uses that layer.
+- Added **P2 Grenade Shortcut** for Windows desktop. Bind a keyboard key under **Settings > Key Bindings** to let Player 2 throw a grenade while using mouse, lightgun or gamepad input. The shortcut starts unbound to preserve existing bindings. Press **Delete** during capture to clear it. In **Keyboard (P1 + P2)** mode, keep using **P2 Grenade (Keyboard)**.
 
-Update from **Updates > Download and install**. If the game fails to start, open the launcher to update, or extract the Local Builder ZIP to a separate folder and run `Setup.cmd`. Select your existing installation and the same arcade dump to retain your settings, saves, and trophies.
+Update from **Updates > Download and install**. You can also extract the new Local Builder ZIP to a separate folder and run `Setup.cmd`. Select the existing installation and the same arcade dump to retain settings, saves and trophies.

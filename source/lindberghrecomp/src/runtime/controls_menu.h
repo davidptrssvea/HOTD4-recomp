@@ -25,7 +25,7 @@ static int controls_panel(PauseMenu*m)
         for(int slot=0;slot<CONTROLS_PAGE_SIZE;slot++){int i=m->binding_page*CONTROLS_PAGE_SIZE+slot;if(i>=HC_COUNT)break;int x=91+(slot/8)*558,y=174+(slot%8)*46;wchar_t name[96];hc_name(i,name,96);int sel=m->selected==i;
             trophy_box(dc,x,y,539,40,3,sel?RGB(70,43,35):RGB(25,30,40),sel?RGB(230,177,104):RGB(58,64,78));pause_text(dc,font,x+12,y+10,hc_label(i),RGB(225,228,235));trophy_right(dc,font,x+525,y+10,m->binding_capture==i?L"Press a key...":name,RGB(237,199,141));
         }
-        const wchar_t *hint=m->binding_capture>=0?L"Press a key. Esc cancels (or binds Pause). Mouse buttons are accepted for the four shooting actions.":L"Select an action and press Enter or click its row. Tab / arrow keys navigate. Esc goes back.";
+        const wchar_t *hint=m->binding_capture==HC_P2_GRENADE?L"Press a key. Delete clears the shortcut. Esc cancels.":m->binding_capture>=0?L"Press a key. Esc cancels (or binds Pause). Mouse buttons are accepted for the four shooting actions.":L"Select an action and press Enter or click its row. Tab / arrow keys navigate. Esc goes back.";
         pause_text(dc,small,91,555,m->binding_message[0]?m->binding_message:hint,RGB(199,185,160));
         const int x[3]={91,1039,860},width[3]={178,149,150};const wchar_t*names[3]={L"Reset Defaults",L"Back",L"Cancel"};
         for(int i=0;i<3;i++){if(i==2&&m->binding_capture<0)continue;trophy_box(dc,x[i],600,width[i],38,0,RGB(29,34,43),m->selected==HC_COUNT+i?RGB(233,195,138):RGB(65,70,83));pause_text(dc,font,x[i]+12,609,names[i],RGB(225,228,235));}
@@ -47,11 +47,12 @@ static int controls_event(PauseMenu*m,const SDL_Event*e)
         if(e->type==SDL_KEYDOWN&&!e->key.repeat){value=e->key.keysym.sym;if(value==SDLK_ESCAPE&&m->binding_capture!=HC_PAUSE){m->binding_capture=-1;m->binding_message[0]=0;return 1;}}
         if(e->type==SDL_MOUSEBUTTONDOWN)value=MOUSE_BIND(e->button.button);
         if(!value)return 0;
-        int result=hc_set(m->binding_capture,value);
+        int clear=m->binding_capture==HC_P2_GRENADE&&value==SDLK_DELETE;
+        int result=hc_set(m->binding_capture,clear?0:value);
         if(result==-1)wcscpy(m->binding_message,L"Choose a keyboard key for this action.");
         else if(result==-2)wcscpy(m->binding_message,L"Could not save the controls profile. Check the installation folder is writable.");
         else if(result>0)swprintf(m->binding_message,200,L"Already assigned to %ls. Choose another key.",hc_label(result-1));
-        else {m->binding_capture=-1;wcscpy(m->binding_message,L"Binding saved.");}
+        else {m->binding_capture=-1;wcscpy(m->binding_message,clear?L"Shortcut cleared.":L"Binding saved.");}
         return 1;
     }
     if(e->type==SDL_MOUSEBUTTONUP&&e->button.button==SDL_BUTTON_LEFT&&(hit==HC_COUNT+3||hit==HC_COUNT+4)){

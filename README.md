@@ -131,6 +131,8 @@ Scores follow the original game rules: qualify for the ranking and confirm your 
 
 Open **Settings > Key Bindings** to change Add Coin, Start, Shoot, Reload / Shake, Grenade, Fire Mode, Test Menu, Service, Mute, Pause, Restart, Fullscreen, Toggle Crosshair and Mouse Lock. P1 and P2 have separate coin/start bindings. Click an action and press the desired key, then choose **Save & Back**. Mouse buttons can be assigned to the four shooting actions. Duplicate assignments are rejected. **Reset Defaults** restores the factory keys; save to apply.
 
+**P2 Grenade Shortcut** can be assigned a keyboard key when using mouse, lightgun or gamepad input. It starts unbound so it cannot override any saved key. Press **Delete** while capturing this shortcut to clear it. In **Keyboard (P1 + P2)** mode, use **P2 Grenade (Keyboard)** instead.
+
 The start menu displays all current controls, including Add Coin and Start. The chapter-selection hint also follows the selected Restart key. In the native pause menu, open **Settings > Input & Anti-Aliasing > Key Bindings**; changes there apply and save immediately. Esc goes back inside menus or cancels a pending capture; use Cancel when binding Esc to Pause.
 
 In **Settings > Input & Anti-Aliasing**, select **Mouse (Raw Relative)** to adjust **Mouse Speed** (0.50x to 8.00x) and **Mouse Smoothing** (Off, Low, High). Both settings update live from the pause menu.
