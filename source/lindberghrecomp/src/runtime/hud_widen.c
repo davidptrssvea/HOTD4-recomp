@@ -39,7 +39,7 @@
 enum { HUD_PLAYER_SPRITES = 15, HUD_ARCADE_TEXT = 16 };
 static int g_render_env = -1;
 static HudSpriteLayout g_sprite_layout;
-static unsigned g_route_frame = ~0u;
+static unsigned g_route_frame = ~0u, g_native_aim_frame = ~0u;
 static float g_hud_scale;
 static int g_hud_scale_set;
 
@@ -79,6 +79,11 @@ HudSpriteLayout hud_sprite_layout(HudSpriteLayout layout)
 }
 
 extern unsigned g_frame;
+
+int hud_has_native_aim(void)
+{
+    return g_native_aim_frame == g_frame;
+}
 static float g_f;
 
 void hud_route_mark(void)
@@ -171,7 +176,7 @@ static void push(int op, GLenum target, float a, float b, float cc, float d)
 static void w_glBegin(CPU *c)
 {
     int centered_canvas = g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
-                          g_sprite_layout == HUD_LAYOUT_CENTER;
+                          g_sprite_layout == HUD_LAYOUT_CENTER || g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM;
     if (g_f > 0 && (g_mv_identity || route_layout_active() || centered_canvas) && A32(0) == GL_QUADS) {
         g_recording = 1; g_nops = 0; g_overflow = 0; g_prim = A32(0);
         return;
@@ -403,7 +408,9 @@ static void w_glEnd(CPU *c)
     GLfloat p[16];
     glGetFloatv(GL_PROJECTION_MATRIX, p);
     int route = route_layout_active();
-    if (route || g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH || g_sprite_layout == HUD_LAYOUT_CENTER) {
+    if (g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM) g_native_aim_frame = g_frame;
+    if (route || g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
+        g_sprite_layout == HUD_LAYOUT_CENTER || g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM) {
         // Route selection spans the gun area. Grab and boot sprites share a
         // centered 4:3 canvas, including the widest pieces of each panel.
         float fit_x = route ? 1.0f : g_f;

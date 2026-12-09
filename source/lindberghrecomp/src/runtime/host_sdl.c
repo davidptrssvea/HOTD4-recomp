@@ -2821,6 +2821,7 @@ static void frame_gl(void *arg)
 #endif
     maybe_screenshot();
     maybe_peek();
+    int native_aim = hud_has_native_aim();
     g_frame++;
 #if defined(LINDBERGH_OPENXR)
     xr_frame_begin();
@@ -2881,7 +2882,7 @@ static void frame_gl(void *arg)
 #endif
 
         /* Draw crosshair overlay on top of frame */
-        draw_crosshair_overlay(win_w, win_h);
+        if (!native_aim) draw_crosshair_overlay(win_w, win_h);
 #ifdef HOTD4_DESKTOP_PAUSE
         high_scores_hud_draw(win_w,win_h);
         achievement_draw(win_w, win_h);

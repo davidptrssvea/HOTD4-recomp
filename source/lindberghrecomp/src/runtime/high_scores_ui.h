@@ -17,32 +17,38 @@ static int high_scores_snapshot(HighScoreState *state)
     memset(state,0,sizeof *state);
     return high_score_reader && high_score_reader(state) && state->count==HOTD4_SCORE_ROWS;
 }
-static int high_scores_texture(GLuint texture,const HighScoreState *state,int compact)
+static int high_scores_hud_width(const HighScoreState *state, float scale)
 {
-    int width=compact?(state->player_mask==3?498:340):PANEL_W,height=compact?66:PANEL_H;
+    return (int)lroundf((state->player_mask == 3 ? 498 : 340) * scale);
+}
+static int high_scores_texture(GLuint texture,const HighScoreState *state,int compact,float scale)
+{
+    int width=compact?high_scores_hud_width(state,scale):PANEL_W;
+    int height=compact?(int)lroundf(66*scale):PANEL_H;
     BITMAPINFO info={0};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=width;
     info.bmiHeader.biHeight=-height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
     HDC dc=CreateCompatibleDC(NULL);if(!dc)return 0;
     void *pixels=NULL;HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&pixels,NULL,0);
-    HFONT title=CreateFontW(compact?-15:-28,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-    HFONT number=CreateFontW(compact?-28:-22,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Consolas");
+    HFONT title=CreateFontW(compact?-(int)lroundf(15*scale):-28,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+    HFONT number=CreateFontW(compact?-(int)lroundf(28*scale):-22,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Consolas");
     HFONT small=CreateFontW(-14,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
     int ok=bitmap && pixels && title && number && small;
     if(ok){
         HGDIOBJ old_bitmap=SelectObject(dc,bitmap),old_font=GetCurrentObject(dc,OBJ_FONT);SetBkMode(dc,TRANSPARENT);
-        pause_fill(dc,0,0,width,height,RGB(17,19,25));pause_fill(dc,0,0,width,3,RGB(207,162,84));
+        pause_fill(dc,0,0,width,height,RGB(17,19,25));pause_fill(dc,0,0,width,(int)lroundf(3*scale),RGB(207,162,84));
         if(compact){
             int column=0;wchar_t label[32],score[32];
+            int label_y=(int)lroundf(9*scale),number_y=(int)lroundf(28*scale);
             for(unsigned p=0;p<2;p++)if(state->player_mask&(1u<<p)){
-                int x=16+column*158;
+                int x=(int)lroundf((16+column*158)*scale);
                 swprintf(label,32,state->practice?L"P%u PRACTICE":L"P%u TOTAL",p+1);
                 swprintf(score,32,L"%08u",state->total[p]);
-                pause_text(dc,title,x,9,label,p?RGB(134,201,255):RGB(255,161,159));
-                pause_text(dc,number,x-1,28,score,RGB(248,245,237));column++;
+                pause_text(dc,title,x,label_y,label,p?RGB(134,201,255):RGB(255,161,159));
+                pause_text(dc,number,x-1,number_y,score,RGB(248,245,237));column++;
             }
-            int x=width-166;swprintf(score,32,L"%08u",state->rows[0].score);
-            pause_text(dc,title,x,9,L"HI-SCORE",RGB(224,186,115));
-            pause_text(dc,number,x-1,28,score,RGB(248,245,237));
+            int x=width-(int)lroundf(166*scale);swprintf(score,32,L"%08u",state->rows[0].score);
+            pause_text(dc,title,x,label_y,L"HI-SCORE",RGB(224,186,115));
+            pause_text(dc,number,x-1,number_y,score,RGB(248,245,237));
         }else{
             pause_text(dc,title,31,27,L"High Scores",RGB(248,245,237));
             pause_text(dc,small,32,70,state->practice?L"Practice copy - your arcade records stay unchanged.":L"Run totals across all chapters - saved locally.",RGB(176,181,193));
@@ -67,7 +73,7 @@ static int high_scores_texture(GLuint texture,const HighScoreState *state,int co
 }
 static int high_scores_panel(PauseMenu *menu)
 {
-    HighScoreState state;high_scores_snapshot(&state);return high_scores_texture(menu->panel,&state,0);
+    HighScoreState state;high_scores_snapshot(&state);return high_scores_texture(menu->panel,&state,0,1.0f);
 }
 static void high_scores_draw(PauseMenu *menu,int w,int h)
 {
@@ -88,7 +94,11 @@ static int high_scores_back(const SDL_Event *event)
 static void high_scores_hud_draw(int w,int h)
 {
     HighScoreState state;if(!high_scores_enabled() || !high_scores_snapshot(&state) || !state.playing || !state.player_mask || w<=0 || h<=0)return;
-    static GLuint panel;static HighScoreState cached;static int have_cache;
+    static GLuint panel;static HighScoreState cached;static float cached_scale;
+    int vw=g_vp_w>0?g_vp_w:w,vh=g_vp_h>0?g_vp_h:h;
+    float scale=fmaxf(.5f,vh/1080.0f);
+    int panel_width=high_scores_hud_width(&state,scale),panel_height=(int)lroundf(66*scale);
+    int x=g_vp_x+vw-panel_width-(int)lroundf(28*scale),y=h-g_vp_y-vh+(int)lroundf(80*scale);
     GLint program,unpack;glGetIntegerv(GL_CURRENT_PROGRAM,&program);glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&unpack);
     glPushAttrib(GL_ALL_ATTRIB_BITS);glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
     glUseProgram(0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
@@ -102,15 +112,16 @@ static void high_scores_hud_draw(int w,int h)
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,w,h,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     if(!panel)glGenTextures(1,&panel);
-    if(!have_cache || cached.rows[0].score!=state.rows[0].score || cached.player_mask!=state.player_mask ||
+    /* Paint at drawable size and blit at whole pixels. Filtering a larger
+     * texture can make repeated digits differ at fractional scales. */
+    if(cached_scale!=scale || cached.rows[0].score!=state.rows[0].score || cached.player_mask!=state.player_mask ||
        cached.practice!=state.practice || memcmp(cached.total,state.total,sizeof state.total)){
-        if(high_scores_texture(panel,&state,1)){cached=state;have_cache=1;}
+        if(high_scores_texture(panel,&state,1,scale)){cached=state;cached_scale=scale;}
     }
-    int vw=g_vp_w>0?g_vp_w:w,vh=g_vp_h>0?g_vp_h:h;
-    int panel_width=state.player_mask==3?498:340;
-    float scale=fmaxf(.5f,vh/1080.0f),x=g_vp_x+vw-(panel_width+28)*scale,y=h-g_vp_y-vh+80*scale;
-    glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);glColor4f(1,1,1,1);
-    glBindTexture(GL_TEXTURE_2D,panel);pause_quad(x,y,panel_width*scale,66*scale,0);
+    if(cached_scale==scale && cached.player_mask==state.player_mask){
+        glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);glColor4f(1,1,1,1);
+        glBindTexture(GL_TEXTURE_2D,panel);pause_quad(x,y,panel_width,panel_height,0);
+    }
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_TEXTURE);glPopMatrix();glMatrixMode(GL_MODELVIEW);
     glPopClientAttrib();glPopAttrib();glBindBuffer(GL_PIXEL_UNPACK_BUFFER,(GLuint)unpack);glUseProgram((GLuint)program);
 }

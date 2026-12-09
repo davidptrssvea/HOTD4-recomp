@@ -710,7 +710,7 @@ static unsigned hud_primitive_count;
 static struct {
     uint32_t work;
     HudSpriteLayout layout;
-} hud_primitives[64]; // The startup serial screen also queues one sprite per glyph.
+} hud_primitives[256]; // Name entry and rankings can queue many separate glyphs.
 static HudSpriteLayout queuing_layout;
 static HleHandler lifted_font_clear, lifted_font_draw, lifted_font_ctor;
 static uint32_t subtitle_fonts[32];
@@ -809,6 +809,8 @@ static void h_hud_sprite_draw(CPU *c)
     // The SEGA panel and CAdvertise's two serial ID rows share the boot canvas.
     else if (caller == 0x08050712u || caller == 0x0805092eu)
         queuing_layout = HUD_LAYOUT_SPLASH;
+    else if (caller == 0x081610e1u) // CNameEntryPlayer's native reticle.
+        queuing_layout = HUD_LAYOUT_NAME_ENTRY_AIM;
     else if (caller == 0x08175c46u && rd32(c->eax + 0xec) == 1u) {
         // CTelopBase also draws gameplay panels. Match the logo telop ID
         // while CAdvertise's startup serial timer is active.
@@ -844,23 +846,41 @@ static void install_reload_feedback(void)
     if (lifted_sprite_next) guest_override(next, h_reload_sprite_next);
 }
 
-/* Result panels form one original 640x480 canvas. Per-quad gameplay HUD
- * anchoring splits scores/rank labels from their player frames, especially
- * in co-op. Carry one centered layout through the deferred primitive queue
- * for chapter results and the final player ranking, including their fonts. */
-static HleHandler result_layout_draws[7];
-static void result_layout_draw(CPU *c, unsigned index)
+static HleHandler lifted_name_entry_main;
+static void h_name_entry_main(CPU *c)
+{
+    uint32_t player = rd32(A32(0) + 0x48);
+    uint32_t gun_manager = rd32(0x0a711758u);
+    uint32_t aim = gun_manager + 0x38 + 36 * player;
+    uint8_t original_x = 0;
+    int use_centered_aim = !screen_four_three && gun_manager && player < 2;
+    if (use_centered_aim) {
+        /* The name-entry grid is centered at 75% of the 16:9 viewport width.
+         * Convert the cabinet's 0..255 X to that canvas before hit testing. */
+        original_x = rd8(aim);
+        int x = (8 * original_x - 252) / 6;
+        wr8(aim, (uint8_t)(x < 0 ? 0 : x > 255 ? 255 : x));
+    }
+    push32(c,rd32(c->esp-4));lifted_name_entry_main(c);
+    if (use_centered_aim) wr8(aim, original_x);
+}
+
+/* Center complete 640x480 panels, including their queued glyphs. Gameplay
+ * HUD anchoring would otherwise shift neighboring sprites independently. */
+static HleHandler centered_panel_draws[13];
+static void centered_panel_draw(CPU *c, unsigned index)
 {
     HudSpriteLayout previous=queuing_layout;
     queuing_layout=HUD_LAYOUT_CENTER;
-    push32(c,rd32(c->esp-4));result_layout_draws[index](c);
+    push32(c,rd32(c->esp-4));centered_panel_draws[index](c);
     queuing_layout=previous;
 }
-#define RESULT_DRAW(n) static void result_layout_##n(CPU*c){result_layout_draw(c,n);}
-RESULT_DRAW(0) RESULT_DRAW(1) RESULT_DRAW(2) RESULT_DRAW(3)
-RESULT_DRAW(4) RESULT_DRAW(5) RESULT_DRAW(6)
-#undef RESULT_DRAW
-static void install_result_layout(void)
+#define CENTERED_DRAW(n) static void centered_panel_##n(CPU*c){centered_panel_draw(c,n);}
+CENTERED_DRAW(0) CENTERED_DRAW(1) CENTERED_DRAW(2) CENTERED_DRAW(3)
+CENTERED_DRAW(4) CENTERED_DRAW(5) CENTERED_DRAW(6) CENTERED_DRAW(7)
+CENTERED_DRAW(8) CENTERED_DRAW(9) CENTERED_DRAW(10) CENTERED_DRAW(11) CENTERED_DRAW(12)
+#undef CENTERED_DRAW
+static void install_centered_panel(void)
 {
     static const char *names[]={
         "_ZN13CResultScreen4DrawEv",
@@ -870,18 +890,28 @@ static void install_result_layout(void)
         "_ZN16CPlRankingPlayer4DrawEv",
         "_ZN15CPlRankingMeter4DrawEv",
         "_ZN17CPlRankingTtlRank4DrawEv",
+        "_ZN16CNameEntryScreen4DrawEv",
+        "_ZN16CNameEntryPlayer4DrawEv",
+        "_ZN8CRanking4DrawEv",
+        "_ZN8CRanking7DrawOutEv",
+        "_ZN15CRankingElement4DrawEv",
+        "_ZN15CRankingElement7DrawOutEv",
     };
-    static const HleHandler draws[]={result_layout_0,result_layout_1,result_layout_2,
-        result_layout_3,result_layout_4,result_layout_5,result_layout_6};
+    static const HleHandler draws[]={centered_panel_0,centered_panel_1,centered_panel_2,
+        centered_panel_3,centered_panel_4,centered_panel_5,centered_panel_6,
+        centered_panel_7,centered_panel_8,centered_panel_9,centered_panel_10,centered_panel_11,centered_panel_12};
     for(unsigned i=0;i<sizeof names/sizeof *names;i++){
-        result_layout_draws[i]=dispatch_lifted(guest_symbol(names[i]));
-        if(result_layout_draws[i])guest_override(names[i],draws[i]);
+        centered_panel_draws[i]=dispatch_lifted(guest_symbol(names[i]));
+        if(centered_panel_draws[i])guest_override(names[i],draws[i]);
     }
 }
 
 static void install_wide_hud_layout(void)
 {
-    install_result_layout();
+    install_centered_panel();
+    const char *entry = "_ZN16CNameEntryPlayer4MainEv";
+    lifted_name_entry_main = dispatch_lifted(guest_symbol(entry));
+    if (lifted_name_entry_main) guest_override(entry, h_name_entry_main);
     lifted_font_ctor=dispatch_lifted(guest_symbol("_ZN5CFontC9EP6MlTask"));
     if(lifted_font_ctor)guest_override("_ZN5CFontC9EP6MlTask",h_font_ctor);
     lifted_font_clear=dispatch_lifted(guest_symbol("_ZN5CFont5ClearEv"));

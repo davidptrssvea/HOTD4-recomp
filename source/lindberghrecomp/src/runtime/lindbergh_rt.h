@@ -306,6 +306,7 @@ void       host_pace_fps(int fps);
 void       host_gun_map(void (*fn)(int *x, int *y));   /* sight position -> the gun reading for it */
 void       segaapi_master_gain(float g);          /* the libsegaapi mix, before its limiter */                 /* hold the game to fps (it relied on vsync) */
 void       host_aim_default(double sx, double ox, double sy, double oy);  /* sight = s*pointer + o, set before the settings load */
+int        hud_has_native_aim(void);                          /* hud_widen.c */
 void       hud_widen_enable(float f, int (*anchored)(void));   /* hud_widen.c */
 void       hud_widen_layout(float lx, float lox, float ly, float loy, int vw);
 typedef enum {
@@ -314,6 +315,7 @@ typedef enum {
     HUD_LAYOUT_GRAB,
     HUD_LAYOUT_SPLASH,
     HUD_LAYOUT_CENTER,
+    HUD_LAYOUT_NAME_ENTRY_AIM,
 } HudSpriteLayout;
 HudSpriteLayout hud_sprite_layout(HudSpriteLayout layout);
 /* Optional HOTD4 desktop HUD. The render environment tracks its 2D and
