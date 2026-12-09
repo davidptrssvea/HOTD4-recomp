@@ -1,23 +1,23 @@
 {
-  "tag": "v1.3.27-sinden-shake-preview.2",
-  "commit": "eaa8500625eca4ecb3bc3a21ffbc625889e1bc72",
-  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/48360497991",
+  "tag": "v1.3.27",
+  "commit": "6c4f882182999bf252fed797921103fbcc82e068",
+  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/48370984145",
   "private": false,
   "success": true,
-  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.27-sinden-shake-preview.2",
+  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.27",
   "assets": [
     {
-      "name": "HOTD4-Local-Builder-v1.3.27-sinden-shake-preview.2.zip",
-      "sha256": "680db9f9b1aca7520ed2655a4a80003459ebaa9509de9ad2ec6acb646b5dba5b",
-      "size": 5131933,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-6469be1390bd1b4d9b6b/HOTD4-Local-Builder-v1.3.27-sinden-shake-preview.2.zip"
+      "name": "HOTD4-Local-Builder-v1.3.27.zip",
+      "sha256": "4b0345b432262bdb029b4e0be7fbe002f10838d93659956d4aeeab74f59a8bd8",
+      "size": 5131183,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-039067d00f998863cce9/HOTD4-Local-Builder-v1.3.27.zip"
     },
     {
       "name": "SHA256SUMS.txt",
-      "sha256": "474d5e863e3900316a405a38cd6051db27a9e179bbb9cc4d0cb198a816fad875",
-      "size": 121,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-6469be1390bd1b4d9b6b/SHA256SUMS.txt"
+      "sha256": "5be6c6dbfa1b34246b1c93f95a3d7006c26a114e486e3978f5e06396d3f0dd80",
+      "size": 98,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-039067d00f998863cce9/SHA256SUMS.txt"
     }
   ],
-  "prerelease": true
+  "prerelease": false
 }
