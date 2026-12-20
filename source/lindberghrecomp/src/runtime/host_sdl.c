@@ -2566,6 +2566,9 @@ static void pause_set_hud(int delta)
 static int hotd4_pause_loop(int w, int h)
 {
     if (w <= 0 || h <= 0) return PAUSE_UNAVAILABLE;
+    segaapi_pause_output(1);
+    host_guest_clock_pause(1);
+    host_audio_pause_devices(1);
     PauseMenu menu = {0};menu.binding_capture=-1;
     menu.frame_width = w;
     menu.frame_height = h;
@@ -2628,8 +2631,6 @@ static int hotd4_pause_loop(int w, int h)
         SDL_SetWindowGrab(g_win.win, SDL_FALSE);
         SDL_ShowCursor(SDL_ENABLE);
         raw_suspended=1;raw_release();
-        host_guest_clock_pause(1);
-        host_audio_pause_devices(1);
         fprintf(stderr, "[pause] opened at frame %u\n", g_frame);
         pause_draw(&menu);
         for (;;) {
@@ -2829,8 +2830,6 @@ static int hotd4_pause_loop(int w, int h)
         }
         photo_stop_drag(&menu);
         raw_suspended=0;raw_release();
-        host_audio_pause_devices(0);
-        host_guest_clock_pause(0);
         fprintf(stderr, "[pause] closed at frame %u (action %d)\n", g_frame, action);
         SDL_SetWindowGrab(g_win.win, grab);
         SDL_SetRelativeMouseMode(relative);
@@ -2857,6 +2856,11 @@ static int hotd4_pause_loop(int w, int h)
     glPopAttrib();
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
     glUseProgram((GLuint)program);
+    if (action == RESUME || action == PAUSE_UNAVAILABLE) {
+        host_audio_pause_devices(0);
+        host_guest_clock_pause(0);
+        segaapi_pause_output(0);
+    }
     return action;
 }
 #include "achievement_runtime.h"

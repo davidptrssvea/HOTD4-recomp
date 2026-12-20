@@ -290,6 +290,7 @@ int        host_solo_player(void); /* logical seat of the primary desktop gun */
 void       host_cabinet_switches_read(void);
 void       host_audio_toggle_mute(void);
 void       host_audio_pause_devices(int pause);
+void       segaapi_pause_output(int pause);
 void       host_guest_clock_pause(int pause);
 int        host_input_pop(HostInput *out);
 void       host_mouse_state(int *x, int *y, int *buttons);

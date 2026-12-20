@@ -73,12 +73,25 @@ static float    g_io[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
 
 #ifdef HAVE_MIXER
 static SDL_mutex *g_lock;
+static SDL_AudioDeviceID output_device;
 #define LOCK()   SDL_LockMutex(g_lock)
 #define UNLOCK() SDL_UnlockMutex(g_lock)
 #else
 #define LOCK()   ((void)0)
 #define UNLOCK() ((void)0)
 #endif
+
+/* The movie decoder refills its ring from the game thread. Stop the
+ * callback as well, so neither the ring nor one-shot voices advance while
+ * the menu owns that thread. Leave each voice's own pause state intact. */
+void segaapi_pause_output(int pause)
+{
+#ifdef HAVE_MIXER
+    if (output_device) SDL_PauseAudioDevice(output_device, pause);
+#else
+    (void)pause;
+#endif
+}
 
 static SegaBuf *buf_of(uint32_t h) { return h ? (SegaBuf *)GP(h) : NULL; }
 static uint32_t frame_bytes(const SegaBuf *b) { return (b->format == 0x04 ? 1 : 2) * (b->chans ? b->chans : 1); }
@@ -235,6 +248,7 @@ static void open_output(void)
     want.samples = 1024; want.callback = mix;
     SDL_AudioDeviceID dev = SDL_OpenAudioDevice(NULL, 0, &want, &got, 0);
     if (!dev) { fprintf(stderr, "[sega-api] no audio device: %s\n", SDL_GetError()); return; }
+    output_device = dev;
     SDL_PauseAudioDevice(dev, 0);
     fprintf(stderr, "[sega-api] mixing at %d Hz\n", got.freq);
 }
