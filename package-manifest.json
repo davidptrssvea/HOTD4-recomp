@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "aca0638ca87598c06d5e362049cfbb2d3c4769465ac3e846a6b384dc1494c0db"
+      "sha256": "99b35d356d795241c3645bc458d0974edc3cec6ebb897a5be0583ca87a025e63"
     },
     {
       "path": "RELEASE-NOTES.md",
@@ -1555,7 +1555,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "604530e2489dc83b2b75659cdaf5b6df3eb6834ef2f9da476840abcee706945e"
+      "sha256": "bc7728ab9a4f1158121570bc1c0a829d65a0247d33bffe5ffe9090cee0eec192"
     },
     {
       "path": "ui/lindbergh.ini",

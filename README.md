@@ -2,6 +2,10 @@
 
 **Windows OpenXR setup.** Select **Yes** when Setup asks to build the optional VR version. If the MINGW64 SDK is missing, Setup downloads the archived MSYS2 OpenXR SDK 1.1.62-1, verifies its size and SHA-256, and installs it in the builder's isolated toolchain. A complete existing SDK is reused. For desktop only, select **No**. Playing in VR requires a compatible headset and an active OpenXR runtime.
 
+## Support the project
+
+Enjoying The House of the Dead 4? If you'd like to help me keep testing light guns and improving local co-op, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
+
 ## Gamepad
 
 In the Windows desktop launcher, choose **Gamepad (P1 + P2)** in **Settings → Graphics / Input** and save. The first controller is assigned to P1 and the second to P2. Either stick aims. **RT / A** shoots, **X / LB** reloads, **LT / B** throws a grenade, **Y / RB** changes fire mode and **Menu / Start** joins. Click the left stick to insert a credit. **View / Back** opens the pause menu, where the D-pad navigates and **A** selects.

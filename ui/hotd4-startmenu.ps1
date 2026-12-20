@@ -420,6 +420,28 @@ function Show-Hotd4StartMenu {
                     </Grid>
                 </Border>
 
+                <Button Name="CoffeeLink" IsTabStop="False" Style="{x:Null}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="0,0,0,16" Height="34" Width="166" Cursor="Hand" FontFamily="Segoe UI" FontSize="14"
+                        ToolTip="Support this project on Ko-fi" AutomationProperties.Name="Buy me a coffee on Ko-fi" Visibility="{Binding ElementName=MainPage, Path=Visibility}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="CoffeeFrame" CornerRadius="7" BorderThickness="1" BorderBrush="#80FF9586" Background="#E2191820">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Stroke="#FF9586" StrokeThickness="1.5" StrokeLineJoin="Round" Margin="0,0,9,0"
+                                          Data="M1,4 H13 V9 Q13,14 7,14 Q1,14 1,9 Z M13,5 H15 A2.5,2.5 0 0 1 15,10 H13 M0,16 H15 M5,0 V2 M9,0 V2"/>
+                                    <TextBlock Text="Buy me a coffee" Foreground="#F6EDE7" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="CoffeeFrame" Property="BorderBrush" Value="#FF9586"/>
+                                    <Setter TargetName="CoffeeFrame" Property="Background" Value="#FF39303B"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="CoffeeFrame" Property="Opacity" Value="0.75"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <TextBlock Name="InstalledVersion" FontSize="15" Foreground="#D0C7C2" HorizontalAlignment="Left"
                            VerticalAlignment="Bottom" Margin="74,0,0,26" Visibility="Collapsed"/>
                 <TextBlock Name="Hint" FontSize="15" Foreground="#D0C7C2" HorizontalAlignment="Right"
@@ -897,6 +919,13 @@ function Show-Hotd4StartMenu {
         }
     })
     $controls.AchievementsBack.Add_Click({ & $showPage 'MainPage'; [void]$controls.Achievements.Focus() })
+    $window.FindName('CoffeeLink').Add_Click({
+        try {
+            $link = [Diagnostics.ProcessStartInfo]::new('https://ko-fi.com/sveakungen')
+            $link.UseShellExecute = $true
+            [void][Diagnostics.Process]::Start($link)
+        } catch { [void][Windows.MessageBox]::Show('Could not open Ko-fi in your browser.', 'Ko-fi') }
+    })
     $controls.Quit.Add_Click( { $window.Close() } )
     $controls.ChapterBack.Add_Click( { & $showPage 'MainPage'; [void] $controls.Chapters.Focus() } )
     $controls.OptionsBack.Add_Click( { & $updateSindenBorder; & $showPage 'MainPage'; [void] $controls.Options.Focus() } )
