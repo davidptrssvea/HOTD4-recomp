@@ -1,7 +1,7 @@
-# HOTD4 v1.3.37
+# HOTD4 v1.3.38
 
-- Fixes the OpenXR setup error reporting that `mingw-w64-x86_64-openxr-sdk` could not be found. Setup verifies the archived MINGW64 SDK 1.1.62-1 by size and SHA-256 before installing it. A complete existing SDK is reused.
+- Pausing during a cutscene now pauses the audio mixer along with the picture, including after switching chapters. Resume continues from the paused position.
+- Fixed a thin green line along the edges of upscaled movies without cropping the picture or changing the aspect ratio.
+- The Windows launcher now includes an optional Buy me a coffee button.
 
-For a new VR installation, download the Local Builder ZIP, extract it, run **Setup.cmd**, and choose **Yes** for OpenXR. To add VR to an existing desktop installation, run the new Setup with your original dump and select the existing installation folder. A compatible headset and an active OpenXR runtime are required to play in VR.
-
-Existing VR installations can use the built-in updater. No game files are included.
+Use the built-in updater or extract the Local Builder ZIP and run **Setup.cmd**. These fixes target Windows desktop play. The download contains no game data. You need your own supported arcade dump.
