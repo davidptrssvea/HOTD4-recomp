@@ -47,7 +47,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "baae96ca4118dae266a9854fd688deb3966f44b7086888aca938d808dc5fdd3b"
+      "sha256": "2fe220428e48f97848e2f4eef9a9f333f284fc556d917bda4b2da90c838cb14c"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -299,7 +299,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hud_widen.c",
-      "sha256": "daf2cb79fde2e4557c5c823e53c40362dfdfa35b9d94e2dfb73bb730f433e16b"
+      "sha256": "6f54fa07804081852f77c7387fd0457b0f15c5fa5cb1e76826a50ce9f7b350bb"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
@@ -311,7 +311,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "3822a5f5c0c5bc46d754741c7b82f21d40032921464fee2c8daa940f99737e58"
+      "sha256": "9943cb49a67cbbc20c82e542ff319b97567bad6dd810b52dc517800c4441d0bb"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",

@@ -191,7 +191,7 @@ static int ammo_cross_active(void)
 
 static int centered_canvas(void)
 {
-    return g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
+    return g_sprite_layout == HUD_LAYOUT_WIDE || g_sprite_layout == HUD_LAYOUT_GRAB || g_sprite_layout == HUD_LAYOUT_SPLASH ||
            g_sprite_layout == HUD_LAYOUT_CENTER || g_sprite_layout == HUD_LAYOUT_NAME_ENTRY_AIM ||
            g_sprite_layout == HUD_LAYOUT_WARNING;
 }
@@ -435,7 +435,7 @@ static void w_glEnd(CPU *c)
         // Keep the grab cross on the ammo's canvas and transform it as one sprite.
         // Its 4:3 artwork already has padding, so grow it only by the width added
         // for widescreen to cover the taller stack above the life indicators.
-        float fit_x = route || ammo_cross ? 1.0f : g_f;
+        float fit_x = route || ammo_cross || g_sprite_layout == HUD_LAYOUT_WIDE ? 1.0f : g_f;
         float fit_y = ammo_cross ? 2.0f - g_f : 1.0f;
         // Restore the warning's width uniformly about screen center. At 4:3
         // g_f is one, so the original composition is unchanged.
@@ -510,14 +510,19 @@ static void w_glEnd(CPU *c)
     }
 
     float s = 0;
-    if (g_sprite_layout != HUD_LAYOUT_BOSS) {
+    const int score = g_sprite_layout == HUD_LAYOUT_SCORE_P1 || g_sprite_layout == HUD_LAYOUT_SCORE_P2;
+    const int credit = g_sprite_layout == HUD_LAYOUT_CREDIT_P1 || g_sprite_layout == HUD_LAYOUT_CREDIT_P2;
+    if (score || credit) {
+        // Apply one offset to every glyph in a row, including bell multipliers.
+        float edge = 1.f - g_f;
+        if (score) edge = fmaxf(0.f, edge - .04f);
+        if (credit && g_render_env == HUD_ARCADE_TEXT) edge = fmaxf(0.f, edge - .08f);
+        s = (g_sprite_layout == HUD_LAYOUT_SCORE_P1 || g_sprite_layout == HUD_LAYOUT_CREDIT_P1) ? -edge : edge;
+    } else if (g_sprite_layout != HUD_LAYOUT_BOSS) {
         s = place(box);
         /* Keep widened quads within the visible viewport. */
         if (box[0] * g_f + s < -0.96f) s = -0.96f - box[0] * g_f;
         if (box[1] * g_f + s >  0.96f) s =  0.96f - box[1] * g_f;
-        // Preserve the original spacing across separate credit digit and label draws.
-        if (g_sprite_layout == HUD_LAYOUT_CREDIT_P1) s = g_f - 1.f;
-        if (g_sprite_layout == HUD_LAYOUT_CREDIT_P2) s = 1.f - g_f;
         memcpy(g_last_box, box, sizeof box);
         g_last_s = s;
         g_last_frame = g_frame;
