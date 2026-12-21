@@ -94,7 +94,7 @@ def runtime_dlls(executables, bin):
 
 
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--dump',required=True);ap.add_argument('--output',required=True);ap.add_argument('--toolchain',required=True);ap.add_argument('--jobs',type=int,default=0);ap.add_argument('--validate-only',action='store_true');ap.add_argument('--openxr',action='store_true');ap.add_argument('--stage-update',action='store_true');a=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('--dump',required=True);ap.add_argument('--output',required=True);ap.add_argument('--toolchain',required=True);ap.add_argument('--jobs',type=int,default=0);ap.add_argument('--validate-only',action='store_true');ap.add_argument('--openxr',action='store_true');ap.add_argument('--portable',action='store_true');ap.add_argument('--stage-update',action='store_true');a=ap.parse_args()
  a.jobs=build_jobs(a.jobs)
  print(f'Compiler workers: {a.jobs} (use -Jobs N in Setup to override).',flush=True)
  dump, layout=find_dump(Path(a.dump))
@@ -204,6 +204,8 @@ def main():
        '/out:'+str(out/name).replace('/', '\\'),str(ROOT/'tools/windows-launcher.cs').replace('/', '\\')])
  if not a.stage_update:
   (out/'dump-path.txt').write_text(str(localdump),encoding='utf-8')
+ if a.portable and not a.stage_update:
+  (out/'portable.flag').write_text('1',encoding='ascii')
  if not a.stage_update and not os.getenv('HOTD4_PREPARE_DUMP'):
   try:
    run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',app/'hotd-game-library.ps1','-RegisterOnly','-LibraryRecompDir',app,'-LibraryGame','Normal'])

@@ -11,7 +11,7 @@ function Get-HotdUpdateGame([string]$Game) {
 
 function Find-HotdUpdateDump([string]$Root,$Game) {
     $candidates = @(
-        if ($Game.DumpRecord) {
+        if ($Game.DumpRecord -and ![IO.File]::Exists((Join-Path $Root 'portable.flag'))) {
             $record = Join-Path $Root $Game.DumpRecord
             try {
                 $saved = [IO.File]::ReadAllText($record).Trim()

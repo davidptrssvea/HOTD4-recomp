@@ -6,7 +6,7 @@ $hdPack = Join-Path $PSScriptRoot 'hotd4-hd-textures'
 if (!$AssetPath) {
     $install = Split-Path -Parent $PSScriptRoot
     $dumpPath = Join-Path $install 'dump-path.txt'
-    if (Test-Path -LiteralPath $dumpPath -PathType Leaf) {
+    if (!(Test-Path -LiteralPath (Join-Path $install 'game/disk0/fs')) -and (Test-Path -LiteralPath $dumpPath -PathType Leaf)) {
         $disk = [IO.File]::ReadAllText($dumpPath).Trim()
         if ($disk) { $AssetPath = Join-Path $disk 'fs' }
     }

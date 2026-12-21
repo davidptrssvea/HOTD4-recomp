@@ -289,3 +289,9 @@ For troubleshooting only, set HOTD4_SYNC_NVRAM=1 before launching to compare wit
 To use **1** for P1 Coin and **2** for P1 Start, bind Coin first and then Start. With the default layout this moves P2 Start to **5**. The top number row and the numeric keypad are separate. Click **Save** in the launcher. Back or Esc asks about unsaved changes after capture ends. The pause menu saves compatible swaps immediately. If an action cannot swap, choose an unused key first.
 
 On 16:9 displays the weak-point target uses its projected screen position. Player labels, grenades and lives use mirrored edge offsets relative to the ammo column. Native 4:3 positioning is unchanged.
+
+## Portable installation on Windows
+
+Run **Setup.cmd**, select the extracted game dump and a writable destination, then check **Portable installation**. For unattended setup, pass `-Portable` with `-DumpPath` and `-InstallDir`. Keep the entire installation folder together, including `portable.flag` and `Local`. Start the installed launcher after moving the folder. The portable game library is separate from the Windows library. Use Locate again for games on other drives if their drive letters change.
+
+Setup may use temporary files, logs and build tools on the host computer.

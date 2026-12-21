@@ -11,11 +11,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "99b35d356d795241c3645bc458d0974edc3cec6ebb897a5be0583ca87a025e63"
+      "sha256": "35f0d770e5e2df84adda173244ca678c373afc9df1ddaed8779719bc5854fe53"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "464628c412ae504c7f66859035d279a1b536e42d331d8c13baccc6d61dd456e8"
+      "sha256": "a45b7df361ae5214d7193031c7f14fbbb7109ae0e89086d94c826acd5843a708"
     },
     {
       "path": "Setup.cmd",
@@ -27,7 +27,7 @@
     },
     {
       "path": "setup.ps1",
-      "sha256": "4ff32549a0e29f3995d2cbbd896680f1b0f2c2f5f5cb28f9215251f03a0cdec5"
+      "sha256": "03b60ba0ed174097036a6439461913a2decd44ffb32e50606856af6ba33376ef"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -579,7 +579,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "f44311a55b1cbe730fe03b5dfe51672f2ac847ac22aec60fc7703400b2759f8b"
+      "sha256": "613705e5abe9ac534a9f53e3fdb74049dbf610a816f0162c10c88bac185696dc"
     },
     {
       "path": "tools/build_support.py",
@@ -611,7 +611,7 @@
     },
     {
       "path": "tools/setup_paths.ps1",
-      "sha256": "63432d3155bba6dfd6787289b4acce991a530b58ee0ac5a161f2a6b1198f537c"
+      "sha256": "ad422185717077331d8c8bb7a101a12321d86069b05d9c5eb6f0e603bdf5bc07"
     },
     {
       "path": "tools/setup_support.ps1",
@@ -1507,15 +1507,15 @@
     },
     {
       "path": "ui/hotd-game-library.ps1",
-      "sha256": "752eb02a1aa941c0282d70c4dbe6ce1a1526a60c349d8f0c0b132777df2cfab2"
+      "sha256": "a338418f8baa8a250f5b75e31db9e4a7c56e723ba00cc28329bc3419947274e6"
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "bf35727211fe3bf9a5f33ef3b927aac8eed8b3c68b46fd1d1842f3fee0e1f598"
+      "sha256": "8aa2ad2e338291a76e18105be75df84d4c80ea3b43fd5bef417f9c17ce60acaa"
     },
     {
       "path": "ui/hotd-update.ps1",
-      "sha256": "dca0f6647b203689c04cd3c8767b28274b5cb65ca1d474dce3ae356da595124a"
+      "sha256": "deb67eb32582d734d053ac0ce55cc099d6fed68e5ff8c607fb4bc06a0d94ffe4"
     },
     {
       "path": "ui/hotd4-achievements.ps1",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "ui/hotd4-model-viewer.ps1",
-      "sha256": "e1d1f9d00d10fb6cdc5d04b9666c3aa228e52ec2348e00ecd4f0b14918ce0a7c"
+      "sha256": "123b6601dae7234f6293184e0999102aabf12fcac92b15c1079940e656c46c30"
     },
     {
       "path": "ui/hotd4-models.cs",
@@ -1555,7 +1555,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "bc7728ab9a4f1158121570bc1c0a829d65a0247d33bffe5ffe9090cee0eec192"
+      "sha256": "038c96557577c49e9bcd198e802e841c66131ce5c3e50c369505b8ffd82c6ac2"
     },
     {
       "path": "ui/lindbergh.ini",

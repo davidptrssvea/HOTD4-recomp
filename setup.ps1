@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([string]$DumpPath,[string]$InstallDir,[string]$ToolchainPath,[int]$Jobs=0,[switch]$ValidateOnly,[switch]$NoDownload,[switch]$OpenXR,[switch]$RepairTools,[switch]$StageUpdate,[switch]$RecompPrepare)
+param([string]$DumpPath,[string]$InstallDir,[string]$ToolchainPath,[int]$Jobs=0,[switch]$ValidateOnly,[switch]$NoDownload,[switch]$OpenXR,[switch]$RepairTools,[switch]$Portable,[switch]$StageUpdate,[switch]$RecompPrepare)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
@@ -35,7 +35,7 @@ try {
         Write-Host 'Waiting for your dump and installation folders in the Setup dialog...'
         $paths=Select-BuilderSetupPaths 'Normal' (Join-Path $PSScriptRoot 'HOTD4-PC') $InstallDir
         if(!$paths){Write-Host 'Setup cancelled.';exit 0}
-        $DumpPath=$paths.DumpPath;$InstallDir=$paths.InstallDir
+        $DumpPath=$paths.DumpPath;$InstallDir=$paths.InstallDir;$Portable=$Portable -or $paths.Portable
     }
     $elfVariants=Get-Content -LiteralPath "$PSScriptRoot\tools\elf-variants.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     $DumpPath=(Resolve-Path -LiteralPath $DumpPath).Path
@@ -175,6 +175,10 @@ try {
     Write-Host 'Generating and compiling HOTD4 locally. This can take several minutes...'
     $buildArgs = @((Join-Path $PSScriptRoot 'tools\build.py'),'--dump',$dump,'--output',$InstallDir,'--toolchain',$ToolchainPath,'--jobs',[string]$Jobs)
     if($OpenXR){$buildArgs += '--openxr'}
+    if(!$StageUpdate -and ($Portable -or [IO.File]::Exists((Join-Path $InstallDir 'portable.flag')))){
+        $Portable=$true
+        $buildArgs += '--portable'
+    }
     if($StageUpdate){$buildArgs += '--stage-update'}
     Invoke-Checked $python $buildArgs
     if($StageUpdate){return}
@@ -188,7 +192,7 @@ try {
     if($OpenXR){Write-Host "VR launcher: $(Join-Path $InstallDir 'Play HOTD4 (VR OpenXR).cmd')"}
     if(!$StageUpdate -and !$RecompPrepare){
         . (Join-Path $PSScriptRoot 'tools/setup_paths.ps1')
-        Save-BuilderPathHistory 'Normal' $dump $InstallDir
+        if(!$Portable){Save-BuilderPathHistory 'Normal' $dump $InstallDir}
     }
     Write-Host "Ready. Open: $(Join-Path $InstallDir 'Play HOTD4.exe')"
 } catch {
