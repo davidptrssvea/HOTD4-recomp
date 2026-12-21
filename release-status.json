@@ -1,22 +1,22 @@
 {
-  "tag": "v1.3.38",
-  "commit": "a783d6c9f36255d6dd1ea7cfd9c8827a2f15f139",
-  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/50681437553",
+  "tag": "v1.3.39",
+  "commit": "3fffa5bf861f83b59880339a91f2729177cd4bab",
+  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/50837998342",
   "private": false,
   "success": true,
-  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.38",
+  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.39",
   "assets": [
     {
-      "name": "HOTD4-Local-Builder-v1.3.38.zip",
-      "sha256": "3d3deb6ee64484be7ba18987ebed561c4ab83a4fd0fc740ed412b4902153df17",
-      "size": 5141613,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-af3483b18691234b5ddb/HOTD4-Local-Builder-v1.3.38.zip"
+      "name": "HOTD4-Local-Builder-v1.3.39.zip",
+      "sha256": "73d0428712b615b252ae4b341fe665e692e6045ed94cb12be16a6907defacf08",
+      "size": 5145085,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-c1f31f738e298728f038/HOTD4-Local-Builder-v1.3.39.zip"
     },
     {
       "name": "SHA256SUMS.txt",
-      "sha256": "08dc3abd5e290dce5a1c21b5da1b68552e24c1506a5a60b4bb1d098ad093016f",
+      "sha256": "821bb78df540ac37bc38481333dfab2e26f6fd3446409d084fbf7fba329e11e9",
       "size": 98,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-af3483b18691234b5ddb/SHA256SUMS.txt"
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-c1f31f738e298728f038/SHA256SUMS.txt"
     }
   ],
   "prerelease": false
