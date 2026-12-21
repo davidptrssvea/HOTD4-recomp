@@ -79,7 +79,7 @@ If `hod4M.elf` has an unsupported hash, Setup checks for `hod4Ms_HD.elf` in the 
 - **Operating system:** Windows 10 or Windows 11 on an x64 (Intel or AMD) PC, with Windows PowerShell 5.1 and the Windows .NET Framework 4.x compiler available. The v1.3.1 clean setup was verified on Windows 11 x64. An earlier installer was verified on Windows 10 Enterprise LTSC 2021 x64 (build 19044.1288).
 - **Disk and permissions:** Allow around **10 GB of free space** beyond your existing dump for the toolchain, build files and installed copy of the game. Use writable folders for the extracted builder and game installation. The toolchain uses `%LOCALAPPDATA%\HOTD4-Builder\msys64` by default, so allow space there as well if the builder is on another drive. Setup can run under a regular user account.
 - **Internet:** Required for the first setup to download MSYS2 and its build dependencies. Setup installs its own compiler, Python and runtime dependencies. A separate xz tool is unnecessary. The pure-Python ELF reader is downloaded from PyPI/files.pythonhosted.org with a pinned SHA-256 and kept inside the HOTD4 build-tool cache.
-- **Graphics:** Desktop gameplay and the optional menu background use a GPU driver with desktop OpenGL compatibility support. The desktop build requests an OpenGL 2.1 context with the extensions it uses for rendering. The installer can compile on a VM without working 3D graphics. No minimum CPU, RAM or GPU for gameplay has been benchmarked.
+- **Graphics:** Desktop gameplay uses a GPU driver with desktop OpenGL compatibility support. The desktop build requests an OpenGL 2.1 context with the extensions it uses for rendering. The installer can compile on a VM without working 3D graphics. No minimum CPU, RAM or GPU for gameplay has been benchmarked.
 - **Optional OpenXR VR:** A compatible PC VR headset, tracked controllers, an active OpenXR runtime with OpenGL support, and a driver that can create an OpenGL 4.3 compatibility context.
 
 ## What happens on your PC
@@ -88,7 +88,6 @@ If `hod4M.elf` has an unsupported hash, Setup checks for `hod4Ms_HD.elf` in the 
 2. Download the official self-extracting MSYS2 archive, verify its pinned SHA-256, and install signed compiler/runtime dependencies using pacman. Install the pure-Python ELF reader in the isolated cache from a SHA-256-verified PyPI wheel, without pip or changes to system Python. The archive extracts without a system xz utility.
 3. Prepare the HD ELF from your copy, lift it to C locally, generate OpenGL bindings, and compile the Windows executable.
 4. Copy your dump into the chosen installation folder and add the launcher, runtime DLLs, menus and original project artwork. The source dump stays unchanged.
-5. Run the locally built game in a hidden window with isolated temporary settings, muted audio and fresh temporary cabinet state. Render the Chapter 1 zombie scene at 1920x1080 and save it locally as the menu background. This usually adds about one minute. Your controls, trophies and cabinet saves are untouched.
 
 The first build can take several minutes and uses multiple gigabytes of temporary disk space. Later runs reuse the tools and unchanged generated code. Build tools default to `%LOCALAPPDATA%\HOTD4-Builder\msys64`. Game settings, cabinet NVRAM and local trophies live in the installation's `HOTD4_Recomp` directory; rerunning setup preserves them. Existing game data is refreshed from the selected dump.
 
@@ -100,7 +99,7 @@ This package contains hand-maintained source, build tools/scripts, procedural cr
 
 Choose **Settings > Crosshair Style > Name Entry (Original)** to use the game's original red P1 / blue P2 crosshairs, including the idle pulse and shot animation. The launcher reads the sprite textures, crop rectangles and animation timelines from your own `fs/test/playerranking.bnk` and creates a local cache. Size, color, animated settings preview and the in-game pause selector are supported. The existing styles remain available. Generated `native-crosshair.bin` files belong to the user's installation and are never included in the downloadable builder.
 
-The menu background is created on the user's PC from their own dump. No screenshot or game artwork is included in the distribution. Existing menu backgrounds are preserved on reinstall. If the optional render fails (for example without working OpenGL graphics), installation completes with a plain background and a local menu-background.log; rerun Setup to retry.
+The launcher now includes an original illustration of a mint-green storm over the canals. Setup no longer launches a hidden game session to capture the background. If the illustration is missing, the launcher can still use the old local JPEG.
 
 ## Start directly without the menu
 

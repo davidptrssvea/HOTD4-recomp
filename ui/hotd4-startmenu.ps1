@@ -458,7 +458,11 @@ function Show-Hotd4StartMenu {
     $window = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($xaml))
     $window.Width = [Windows.SystemParameters]::PrimaryScreenWidth
     $window.Height = [Windows.SystemParameters]::PrimaryScreenHeight
-    $background = Join-Path $RecompDir 'hotd4-menu.jpg'
+    # Older updaters also copy operator-assets on desktop-only installations.
+    $background = Join-Path $RecompDir 'operator-assets/arcade-home.png'
+    if (![IO.File]::Exists($background)) {
+        $background = Join-Path $RecompDir 'hotd4-menu.jpg'
+    }
     if ([IO.File]::Exists($background)) {
         $brush = [Windows.Media.ImageBrush]::new([Windows.Media.Imaging.BitmapImage]::new([uri]$background))
         $brush.Stretch = 'UniformToFill'

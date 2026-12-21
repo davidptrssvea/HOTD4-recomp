@@ -11,11 +11,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "35f0d770e5e2df84adda173244ca678c373afc9df1ddaed8779719bc5854fe53"
+      "sha256": "836717b69865e3ec899de24712a90802df6acc65b1ee7417bb7abbf41c8dd94f"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "a45b7df361ae5214d7193031c7f14fbbb7109ae0e89086d94c826acd5843a708"
+      "sha256": "05df6b6c2fb34b6bb2e8c343ccab7bc34759b584f86f728193a95a077212c912"
     },
     {
       "path": "Setup.cmd",
@@ -27,7 +27,7 @@
     },
     {
       "path": "setup.ps1",
-      "sha256": "03b60ba0ed174097036a6439461913a2decd44ffb32e50606856af6ba33376ef"
+      "sha256": "2a974d3d46ffea4d18fd5c105267e111d9bccacb3f61107ead1e9c61d0804938"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "8aa2ad2e338291a76e18105be75df84d4c80ea3b43fd5bef417f9c17ce60acaa"
+      "sha256": "951f25cad37d24c54cf84434ef0afa8c7c7db01e2dd717c02754cb58e7e2e1e3"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1555,11 +1555,15 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "038c96557577c49e9bcd198e802e841c66131ce5c3e50c369505b8ffd82c6ac2"
+      "sha256": "6aba922828f6f5d3811d9dc77ce14f1314eace22b3cf708c1807e456f8de3687"
     },
     {
       "path": "ui/lindbergh.ini",
       "sha256": "7d87bdd6b40e9787d5a8345b5f3070cf541e3102fb84d020c0d907b13ff2d97c"
+    },
+    {
+      "path": "ui/operator-assets/arcade-home.png",
+      "sha256": "15faf1031035844341967e4ca4ca9ce0ad1f8539cd392f1ea18ed4504e44c98a"
     },
     {
       "path": "ui/raw-input-devices.ps1",
