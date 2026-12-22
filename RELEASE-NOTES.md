@@ -1,7 +1,8 @@
-# HOTD4 v1.3.40
+# HOTD4 v1.3.41
 
-- The launcher now includes an original illustration of a mint-green storm over the canals for both standard and portable installations.
-- Setup no longer launches a hidden game session to capture the background.
-- The new artwork takes priority on upgrades. Your previous local background stays on disk as a fallback.
+- Play starts the game directly from RecompLauncher. Open the installed Play HOTD4.exe for the full HOTD4 menu.
+- RecompLauncher settings now include mute, volume and off-screen reload.
+- The profile identifies cabinet data and trophy progress for RecompLauncher backups.
+- Easy Setup can rebuild from the installed copy after an update, even if the original dump folder has moved.
 
-Use the built-in updater for an existing installation or extract the Local Builder ZIP and run **Setup.cmd**. Game files are not included.
+In RecompLauncher, update the game and use Easy Setup if prompted. For a first installation, select your extracted Rev. A arcade dump. Standalone and portable installations remain supported. No game files are included.

@@ -25,9 +25,13 @@ try {
     . (Join-Path $PSScriptRoot 'tools\setup_support.ps1')
     Set-BuilderPhase '1/6 Package and dump verification'
     if($RecompPrepare){
-        if(!$env:HOTD4_PREPARE_DUMP -or !$env:RECOMPLAUNCHER_DATA){throw 'Easy Setup requires a dump folder and RecompLauncher data directory.'}
+        if(!$env:RECOMPLAUNCHER_DATA -or ![IO.Path]::IsPathRooted($env:RECOMPLAUNCHER_DATA)){throw 'Start Easy Setup from RecompLauncher.'}
+        $InstallDir=[IO.Path]::GetFullPath((Join-Path $env:RECOMPLAUNCHER_DATA 'HOTD4-PC'))
+        $Portable=$true
+        $retained=Join-Path $InstallDir 'game\disk0'
         $DumpPath=$env:HOTD4_PREPARE_DUMP
-        $InstallDir=Join-Path $env:RECOMPLAUNCHER_DATA 'HOTD4-PC'
+        if(!$DumpPath -or ![IO.Directory]::Exists($DumpPath)){$DumpPath=$retained}
+        if(![IO.Directory]::Exists($DumpPath)){throw 'Select your extracted HOTD4 Rev. A dump in Easy Setup.'}
     }
     $interactive = !$DumpPath
     if($interactive){
@@ -88,7 +92,10 @@ try {
     $ToolchainPath=[IO.Path]::GetFullPath($ToolchainPath)
     $InstallDir=[IO.Path]::GetFullPath($InstallDir)
     Set-BuilderPhase '2/6 Host, paths and writable folders'
-    Test-BuilderPreflight $PSScriptRoot $dump $InstallDir $ToolchainPath
+    # A retained copy is already in place. Validate it as usual and skip copying it onto itself.
+    $reuseCopy=$RecompPrepare -and ([IO.Path]::GetFullPath($dump).TrimEnd('\','/') -eq $retained)
+    if($reuseCopy){$StageUpdate=$true}
+    Test-BuilderPreflight $PSScriptRoot $dump $InstallDir $ToolchainPath -ReuseCopy:$reuseCopy
     if($RepairTools -and $NoDownload){throw '-RepairTools needs downloads. Run without -NoDownload.'}
     $parent=Split-Path $ToolchainPath -Parent
     $setupLocks+=Enter-BuilderLock (Join-Path $PSScriptRoot '.hotd4-setup.lock')
@@ -181,6 +188,7 @@ try {
     }
     if($StageUpdate){$buildArgs += '--stage-update'}
     Invoke-Checked $python $buildArgs
+    if($reuseCopy){[IO.File]::WriteAllText((Join-Path $InstallDir 'portable.flag'),'1')}
     if($StageUpdate){return}
     Set-BuilderPhase '6/6 Installation complete'
     if($OpenXR){Write-Host "VR launcher: $(Join-Path $InstallDir 'Play HOTD4 (VR OpenXR).cmd')"}

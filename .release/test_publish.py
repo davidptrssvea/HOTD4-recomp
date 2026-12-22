@@ -14,6 +14,29 @@ publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 class ReleaseTests(unittest.TestCase):
+    def test_recomplauncher_profile(self):
+        manifest = json.loads((publisher.ROOT / 'package-manifest.json').read_bytes())
+        entries = {item['path']: item['sha256'] for item in manifest['files']}
+        raw = (publisher.ROOT / 'recomplauncher.json').read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), entries['recomplauncher.json'])
+        profile = json.loads(raw)
+        self.assertTrue(profile['prepare']['keeps_copy'])
+        self.assertEqual(profile['prepare']['env'], {'HOTD4_PREPARE_DUMP': '{input:game}'})
+        self.assertIn('-RecompPrepare', profile['prepare']['args'])
+        self.assertIn('--no-launcher', profile['start']['args'])
+        for action in ('prepare', 'start'):
+            self.assertIn(profile[action]['program'][0], entries)
+        root = '{data}/HOTD4-PC/'
+        self.assertEqual(profile['config'][0]['file'][0]['path'], root + 'game/disk0/elf/lindbergh.ini')
+        self.assertCountEqual(profile['saves'], [root + 'HOTD4_Recomp/' + name
+                                                 for name in ('lindbergh_nvram.bin', 'achievements.txt')])
+        options = {row['id']: row for row in profile['settings']}
+        for key, default in [('muted', '0'), ('volume', '100'), ('leave_reload', '1')]:
+            self.assertEqual(options[key]['defaults'], {key: default})
+            values = [choice['set'][key] for choice in options[key]['choices']]
+            expected = range(0, 101, 10) if key == 'volume' else (0, 1)
+            self.assertCountEqual(values, list(map(str, expected)))
+
     def run_release(self, private, *, bad_digest=False, published=False, tag='v1.0.0', prerelease=False):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

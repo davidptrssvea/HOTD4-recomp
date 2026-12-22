@@ -7,15 +7,15 @@
     },
     {
       "path": "Play HOTD4.cmd",
-      "sha256": "9412eb62815fbea38e322ab59314678c99209a1224bf744dece15307b4bef0e4"
+      "sha256": "0992148b167e0a129ceab4df5ad5d5ad4c332cd960c3e57ca2ac340e7dc3bccf"
     },
     {
       "path": "README.md",
-      "sha256": "836717b69865e3ec899de24712a90802df6acc65b1ee7417bb7abbf41c8dd94f"
+      "sha256": "9f4084ca48a2ac3dc7629d6b14117c8371efc3ae5b54491c4d5555c3982920c4"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "05df6b6c2fb34b6bb2e8c343ccab7bc34759b584f86f728193a95a077212c912"
+      "sha256": "39c708486b5f3ad5fe46b752b321c71cbc32cac70bae18ffc887c273b7dd2480"
     },
     {
       "path": "Setup.cmd",
@@ -23,11 +23,11 @@
     },
     {
       "path": "recomplauncher.json",
-      "sha256": "0ca2750be46c0abbc61f5731c383a4cfd86ef5a01692c2306905c596eee8aa58"
+      "sha256": "4d0c790778407b924804e5bdced20d6d9e49a35eb88578b0f220c3a8827252cb"
     },
     {
       "path": "setup.ps1",
-      "sha256": "2a974d3d46ffea4d18fd5c105267e111d9bccacb3f61107ead1e9c61d0804938"
+      "sha256": "da711741f47a72d976f4b0b689633df44edca3b4a3e05490bd65cf78140a5666"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -579,7 +579,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "613705e5abe9ac534a9f53e3fdb74049dbf610a816f0162c10c88bac185696dc"
+      "sha256": "850eae166eb055b3a0600253cd82d46b2ea3800061fbc8462a426df4664f83a0"
     },
     {
       "path": "tools/build_support.py",
@@ -615,7 +615,7 @@
     },
     {
       "path": "tools/setup_support.ps1",
-      "sha256": "08d96f9c89ef98e3929ef431745d8b8f88b661d4f12db3581081410590b66011"
+      "sha256": "ae97ccb3e1b20c9ad2eaedd2789492966c60b87ac3689f42be55fed574d67372"
     },
     {
       "path": "tools/windows-launcher.cs",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "951f25cad37d24c54cf84434ef0afa8c7c7db01e2dd717c02754cb58e7e2e1e3"
+      "sha256": "6d8af850d1aba656344c7dd5095379af185ac34c313f59f13531c2f166f3ada9"
     },
     {
       "path": "ui/hotd-update.ps1",

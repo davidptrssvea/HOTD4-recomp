@@ -37,6 +37,11 @@ Assert-Throws {Invoke-Checked $native @('-NoProfile','-Command',"[Console]::Erro
 Assert-Throws {Invoke-Checked (Join-Path $test 'nonexistent.exe') @()} 'missing or cannot'
 $root=Join-Path $test 'builder';$dump=Join-Path $test 'dump';$out=Join-Path $test 'install';$tools=Join-Path $test 'tools/msys64'
 Test-BuilderPreflight $root $dump $out $tools
+# Only RecompLauncher's retained game data may overlap the output tree during a rebuild.
+$retained=Join-Path $out 'game/disk0'
+Assert-Throws {Test-BuilderPreflight $root $retained $out $tools} 'outside'
+Assert-Throws {Test-BuilderPreflight $root (Join-Path $out 'other') $out $tools -ReuseCopy} 'outside'
+Test-BuilderPreflight $root $retained $out $tools -ReuseCopy
 Assert-Throws {Test-BuilderPreflight $root $dump (Join-Path $dump 'bad') $tools} 'outside'
 Assert-Throws {Test-BuilderPreflight $root $dump $out (Join-Path $dump 'bad-tools')} 'separate'
 Assert-Throws {Test-BuilderPreflight $root $dump (Join-Path $test 'bad;path') $tools} 'semicolon'

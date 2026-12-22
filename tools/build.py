@@ -106,6 +106,8 @@ def main():
  if a.validate_only:return
  out=Path(a.output).resolve()
  for protected in [dump,ROOT/'source',ROOT/'ui',ROOT/'tools']:
+  if a.stage_update and protected == dump == out/'game/disk0':
+   continue
   if out==protected or out in protected.parents or protected in out.parents:raise ValueError('Choose a separate installation directory, outside the dump and package sources.')
  tool=Path(a.toolchain).resolve();bin=tool/'mingw64/bin'
  for f in ['gcc.exe','cmake.exe','ninja.exe','python.exe','objdump.exe']:

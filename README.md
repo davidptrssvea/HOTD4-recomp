@@ -14,11 +14,15 @@ Download and extract **HOTD4-Local-Builder-v*.zip** from the [latest release](ht
 
 ### RecompLauncher on Windows
 
-Use Easy Setup and select the extracted arcade dump (the disk0 folder). Setup builds the game under `recompdata/HOTD4-PC`. After the build completes, Play opens the HOTD 4 menu. Use `--no-launcher` to skip the menu.
+In **Easy Setup**, choose your extracted Rev. A arcade dump (the disk0 folder). The first build may download development tools. **Play** starts the arcade game directly. For the full HOTD4 menu, open `Play HOTD4.exe` inside the installed `recompdata/HOTD4-PC` folder.
+
+- In RecompLauncher settings, adjust volume, mute audio or toggle off-screen reload.
+- RecompLauncher can back up cabinet data and trophy progress (`HOTD4_Recomp/lindbergh_nvram.bin` and `HOTD4_Recomp/achievements.txt`). Trophy data appears after the game records progress.
+- Use RecompLauncher to update. Keep its data folder. Easy Setup can reuse the installed game files without the original folder.
 
 If you selected `Setup.cmd` as the game program in an older installation, use **Manage > Set Game Executable** to select the installed `Play HOTD4.exe` instead. For a manual installation this is normally in `HOTD4-PC` next to the builder. Keep using your existing installation folder if you want to keep its settings and saves. Running Setup.cmd yourself still opens the installer.
 
-To update, extract the new builder and run `Setup.cmd -InstallDir "C:\Path\To\HOTD4-PC"`, using your existing installation path. Select the same arcade dump when prompted. This keeps your settings, cabinet saves and trophies.
+For a standalone update, extract the new builder and run `Setup.cmd -InstallDir "C:\Path\To\HOTD4-PC"`, using your existing installation path. Select the same arcade dump when prompted. This keeps your settings, cabinet saves and trophies.
 
 
 ## Keyboard aiming (v1.3.17)
