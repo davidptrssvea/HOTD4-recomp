@@ -1,8 +1,13 @@
-# HOTD4 v1.3.41
+# HOTD4 v1.3.42
 
-- Play starts the game directly from RecompLauncher. Open the installed Play HOTD4.exe for the full HOTD4 menu.
-- RecompLauncher settings now include mute, volume and off-screen reload.
-- The profile identifies cabinet data and trophy progress for RecompLauncher backups.
-- Easy Setup can rebuild from the installed copy after an update, even if the original dump folder has moved.
+## Windows portable build tools
 
-In RecompLauncher, update the game and use Easy Setup if prompted. For a first installation, select your extracted Rev. A arcade dump. Standalone and portable installations remain supported. No game files are included.
+- **Standard** keeps the build tools and Setup logs in %LOCALAPPDATA%\HOTD4-Builder.
+- **Portable installation** keeps them in HOTD4-PC\HOTD4-Builder by default.
+- **Shared Portable** uses HOTD4-Builder beside the game folder. HOTD4, Special and EX can reuse one toolchain when their installation folders have the same parent. Run one Setup or update at a time.
+
+Setup remembers the choice in the portable game folder. Updates resolve it relative to the current location. Move the shared folder with your games to reuse it on another drive. Only share tools between installations you trust.
+
+Existing portable installations without a saved choice use the cache inside the installation on the next build. To choose shared storage, run Setup with the original dump and select the existing installation folder. Changing location does not move or delete an old cache. Missing tools are downloaded on the next build. The cache is optional for playing.
+
+For unattended Setup use -Portable or -BuilderMode Shared. An explicit -ToolchainPath overrides the toolchain for that run only.

@@ -11,11 +11,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "9f4084ca48a2ac3dc7629d6b14117c8371efc3ae5b54491c4d5555c3982920c4"
+      "sha256": "686185c656363ae12160e8a815bc10cf3e3a33a14e89be63d8bacbf494214f29"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "39c708486b5f3ad5fe46b752b321c71cbc32cac70bae18ffc887c273b7dd2480"
+      "sha256": "7be72739b8d01948801864b7c277923d8e9b6c7e5505c0f625ecc44e8865ab29"
     },
     {
       "path": "Setup.cmd",
@@ -27,7 +27,7 @@
     },
     {
       "path": "setup.ps1",
-      "sha256": "da711741f47a72d976f4b0b689633df44edca3b4a3e05490bd65cf78140a5666"
+      "sha256": "bc74ff8ba1c19c0511d5665048c143da47abed03a63a7965ce2fa88a70d0c8aa"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -611,11 +611,11 @@
     },
     {
       "path": "tools/setup_paths.ps1",
-      "sha256": "ad422185717077331d8c8bb7a101a12321d86069b05d9c5eb6f0e603bdf5bc07"
+      "sha256": "c82ad18d9ac5d45f8b59941239133c5451185316970daf6ff85406ffe9a390f1"
     },
     {
       "path": "tools/setup_support.ps1",
-      "sha256": "ae97ccb3e1b20c9ad2eaedd2789492966c60b87ac3689f42be55fed574d67372"
+      "sha256": "265edfa3d9812b878ea448eda8355c3ac134c4da81542544f31613fb6dd68e27"
     },
     {
       "path": "tools/windows-launcher.cs",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "6d8af850d1aba656344c7dd5095379af185ac34c313f59f13531c2f166f3ada9"
+      "sha256": "d7f8d569e2ae6213be89dd72983353f151d46fa6f36a929dafc1bba4b5506346"
     },
     {
       "path": "ui/hotd-update.ps1",
