@@ -15,7 +15,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "7be72739b8d01948801864b7c277923d8e9b6c7e5505c0f625ecc44e8865ab29"
+      "sha256": "efaf2139235b32d9e65720d5670e40d1cbb1c4b0295cbe65b4eddf0db3e11b33"
     },
     {
       "path": "Setup.cmd",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "d7f8d569e2ae6213be89dd72983353f151d46fa6f36a929dafc1bba4b5506346"
+      "sha256": "ab074393153cc13a021c4d3bd60f9f8c6f1e326c47b0c1aae111af41d5369247"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1555,7 +1555,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "6aba922828f6f5d3811d9dc77ce14f1314eace22b3cf708c1807e456f8de3687"
+      "sha256": "109fb363c28cd0efff083450a11734ff62469ce72f3c98454289d51c8792710f"
     },
     {
       "path": "ui/lindbergh.ini",
