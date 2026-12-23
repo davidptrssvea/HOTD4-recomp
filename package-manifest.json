@@ -163,11 +163,11 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/glsl_compat.c",
-      "sha256": "de0db4a20ce5244e563f6af533d8f30fd2555329b61f9040f5f3f4bb12aaf2ba"
+      "sha256": "e8436c6954e744db2ca68cb768772b0a8a91e9fe97811cda6e484fae9e028d74"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/glsl_compat.h",
-      "sha256": "08301bd183f8e688e292c4ce50ec383f8231c8e38e4dfc1e5db4b232bdd0c7e2"
+      "sha256": "4db2b2378a72cdab6068c88995893c09cca1bc74081254b469e76ff5836c5f01"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/glsl_pp.c",
@@ -215,7 +215,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_gl_posix.c",
-      "sha256": "e7458991042e81c3fd99fbec2780fa4c9fb99abb92b7d1979530c71ada0bb39e"
+      "sha256": "da7141aef3b94376f8a9a6fa2800b94cd56969c4ea44165a8e0f188acb0a5ae5"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_glut.c",
