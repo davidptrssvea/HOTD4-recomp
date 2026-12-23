@@ -1,3 +1,5 @@
+> **Online Co-op Beta 03** | [Download the beta](https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/mp-v1.3.44-beta.3) and [follow the separate setup guide](ONLINE.md). The regular builder documentation below applies to the stable release.
+
 # HOTD4 Local Builder
 
 **Windows OpenXR setup.** Select **Yes** when Setup asks to build the optional VR version. If the MINGW64 SDK is missing, Setup downloads the archived MSYS2 OpenXR SDK 1.1.62-1, verifies its size and SHA-256, and installs it in the builder's isolated toolchain. A complete existing SDK is reused. For desktop only, select **No**. Playing in VR requires a compatible headset and an active OpenXR runtime.

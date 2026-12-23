@@ -178,6 +178,46 @@ static void install_gun_reload_policy(void)
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
 /* Rev A CPlayerMgr::GetCatchType checks these three grab/struggle flags.
  * Special has a different manager layout; never reuse its offsets here. */
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+/* H4 v7 / native/Hotd4Cabinet.h */
+// Shared by the local HOTD4 host and the arcade screen input bridge.
+// Never expose the two private motion flags as JVS buttons.
+enum { KH_SHAKE = 32u, KH_SHAKE_P1 = 1u << 26, KH_SHAKE_P2 = 1u << 27 };
+static inline unsigned kh_filter_buttons(unsigned buttons, int caught)
+{
+    unsigned result = buttons & ~(KH_SHAKE_P1 | KH_SHAKE_P2);
+    if (caught)
+        result &= ~(CAB_P1_RELOAD | CAB_P2_RELOAD | CAB_P1_FIREMODE | CAB_P2_FIREMODE);
+    if (buttons & KH_SHAKE_P1) result |= CAB_P1_RELOAD;
+    if (buttons & KH_SHAKE_P2) result |= CAB_P2_RELOAD;
+    return result;
+}
+
+// Both peers filter at the simulated tick, including when replaying history.
+// x:11, y:10, buttons:6, coin delta:5. Carry excess deposits to the next tick.
+enum { KH_COIN_SHIFT = 27 };
+static inline unsigned kh_pack_actions(unsigned buttons, unsigned total, unsigned *sent)
+{
+    unsigned delta = total - *sent;
+    if (delta > 31) delta = 31;
+    *sent += delta;
+    return ((buttons & 63u) << 21) | (delta << KH_COIN_SHIFT);
+}
+static inline unsigned kh_motion(unsigned buttons, unsigned seat)
+{
+    return (buttons & KH_SHAKE) ? (seat ? KH_SHAKE_P2 : KH_SHAKE_P1) : 0u;
+}
+#endif
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+static int kh_caught(void)
+{
+    uint32_t manager = rd32(0x0a7117a8u);
+    int caught = manager && (rd32(manager + 0x54) || rd32(manager + 0x74) || rd32(manager + 0x7c));
+    return caught;
+}
+#endif
 static int mouse_grab_shake(void)
 {
     uint32_t manager = rd32(0x0a7117a8u);
@@ -188,6 +228,10 @@ static int mouse_grab_shake(void)
 
 static unsigned mouse_grab_buttons(unsigned buttons)
 {
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (getenv("HOTD4_COOP_DEMO")) return kh_filter_buttons(buttons,kh_caught());
+#endif
+
     int shake = mouse_grab_shake();
     if (shake >= 0) {
         unsigned reload=host_solo_player()?CAB_P2_RELOAD:CAB_P1_RELOAD;
@@ -216,6 +260,12 @@ static void h_gun_accel(CPU *c)
     static unsigned left[2];
     int shake = -1;
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (getenv("HOTD4_COOP_DEMO")) {
+        if (kh_caught()) shake = (host_cabinet_buttons() & (pl ? CAB_P2_RELOAD : CAB_P1_RELOAD)) != 0;
+    } else
+#endif
     if (pl==host_solo_player()) shake = mouse_grab_shake();
 #endif
     float v;
@@ -700,6 +750,132 @@ static void install_cutscene_pacing(void)
 
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
 #include "achievement_hooks.h"
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+/* H4 v7 / native/Hotd4Lockstep.inc */
+// Rev A only. Insert after achievement_hooks.h.
+extern int kh_connect(void);
+extern void kh_boot(unsigned);
+extern unsigned kh_step(unsigned,unsigned,unsigned);
+static HleHandler kh_main_original,kh_rate_original,kh_enemy_a,kh_enemy_b;
+static unsigned kh_enemy_hash,kh_tick,kh_boot_tick;
+static int kh_running;
+// Rev A polls two movie slots, the event loader and the results screen.
+// Publish readiness in the next input sample. The game must
+// observe each transition on the same tick, including entering hold mode.
+// Each nibble is a generation (1..15), zero means not ready. Old votes from
+// the five delayed frames cannot end a subsequent wait on the same slot.
+static HleHandler kh_movie_original,kh_jobs_original;
+static unsigned kh_votes,kh_agreed;
+static int kh_wait_pending(unsigned slot,int busy){
+    static unsigned generation[4],last[4];
+    const char *kind=slot==3?"result":slot==2?"load":"film";
+    unsigned shift=4*slot,mask=15u<<shift;
+    if(!generation[slot] || kh_tick-last[slot]>1){
+        generation[slot]=generation[slot]%15+1;
+        kh_votes&=~mask;
+    }
+    last[slot]=kh_tick;
+    unsigned token=generation[slot]<<shift;
+    if((kh_agreed&mask)==token && (kh_votes&mask)==token){
+        fprintf(stderr,"[sync] %s release tick=%u slot=%u generation=%u\n",kind,kh_tick,slot,generation[slot]);
+        kh_votes&=~mask;
+        last[slot]=kh_tick-2;
+        return 0;
+    }
+    if(!busy && !(kh_votes&mask)){
+        fprintf(stderr,"[sync] %s ready tick=%u slot=%u generation=%u\n",kind,kh_tick,slot,generation[slot]);
+        kh_votes|=token;
+    }
+    return 1;
+}
+static void kh_movie_wait(CPU *c){
+    unsigned slot=c->eax;
+    achievement_call(c,kh_movie_original);
+    if(kh_running && slot<2)c->eax=kh_wait_pending(slot,c->eax!=0);
+}
+static void kh_jobs_wait(CPU *c){
+    // CResultScreen::Pre sends the next chapter notification before
+    // EVENT_WAIT 0x105. They can poll on consecutive ticks, so the first
+    // grant must never satisfy the second wait. Leave worker queries alone.
+    unsigned caller=rd32(c->esp-4);
+    achievement_call(c,kh_jobs_original);
+    if(!kh_running)return;
+    if(caller==0x0816ffb2u)c->eax=kh_wait_pending(3,(int32_t)c->eax>0);
+    else if(caller==0x0813f6c5u)c->eax=kh_wait_pending(2,(int32_t)c->eax>0);
+}
+
+static unsigned kh_mix(unsigned h,unsigned v){return (h^v)*16777619u;}
+static void kh_enemy(unsigned e){
+    unsigned alt=rd32(e+0x638),pos=e+(alt?0x628:0x678);
+    for(int i=0;i<3;i++)kh_enemy_hash=kh_mix(kh_enemy_hash,rd32(pos+i*4));
+    if(!alt || !rd32(e+0x63c))kh_enemy_hash=kh_mix(kh_enemy_hash,rd32(e+0x6ac));
+    kh_enemy_hash=kh_mix(kh_enemy_hash,rd32(e+0x650));
+}
+static void kh_outer(CPU *c){kh_enemy(rd32(c->esp));achievement_call(c,kh_enemy_a);}
+static void kh_inner(CPU *c){kh_enemy(c->eax);achievement_call(c,kh_enemy_b);}
+static void kh_rate(CPU *c){
+    achievement_call(c,kh_rate_original);
+    unsigned r=rd32(0xa7117d4);
+    if(!r)return;
+    unsigned units=rd32(r)?rd32(r+0x20):(unsigned)achievement_float(r+0x5c);
+    if(!units)exit(65);
+    float raw=(float)units;
+    wr32(r+0x24,units);wr32(r+0x28,1);
+    memcpy(GP(r+0x2c),&raw,4);
+    wr32(r+0x30,0x3f800000);wr32(r+0x34,units);
+}
+static unsigned kh_state(unsigned p1,unsigned p2){
+    unsigned h=kh_mix(kh_enemy_hash,achievement_stage());
+    for(unsigned i=0;i<4;i++)h=kh_mix(h,rd32(0xa7116d8+i*4));
+    for(unsigned seat=0;seat<2;seat++){
+        unsigned p=seat?p2:p1;
+        h=kh_mix(h,p!=0);
+        if(!p)continue;
+        h=kh_mix(h,rd32(p+0x38));h=kh_mix(h,rd32(p+0x3c));
+        h=kh_mix(h,rd32(p+0x274));
+        for(unsigned j=0;j<6;j++)h=kh_mix(h,rd32(p+0x4c+j*4));
+    }
+    return h;
+}
+static void kh_main(CPU *c){
+    unsigned m=rd32(0xa7117a8);
+    unsigned a=m?rd32(m+0x34):0,b=m?rd32(m+0x38):0;
+    if(!kh_running && a && b && achievement_playing() &&
+        rd32(a+0x38)==3 && rd32(b+0x38)==3){
+        kh_running=1;
+        // Common initial state, before either peer supplies live input.
+        for(int i=0;i<4;i++)wr32(0xa7116d8+4*i,1234567+i);
+        srand(1234567);
+        fprintf(stderr,"[sync] both players ready at boot tick %u\n",kh_boot_tick);
+    }
+    if(kh_running){
+        unsigned state=kh_state(a,b);
+        if(kh_tick%60==0){
+            unsigned rng=0;
+            for(unsigned i=0;i<4;i++)rng=kh_mix(rng,rd32(0xa7116d8+i*4));
+            fprintf(stderr,"[sync] tick=%u stage=%d modes=%u/%u enemies=%08x rng=%08x state=%08x\n",
+                kh_tick,achievement_stage(),a?rd32(a+0x38):0,b?rd32(b+0x38):0,kh_enemy_hash,rng,state);
+        }
+        kh_agreed=kh_step(kh_tick,state,kh_votes);
+        ++kh_tick;
+    }else{
+        if(++kh_boot_tick>4000)exit(66);
+        kh_boot(kh_boot_tick);
+    }
+    kh_enemy_hash=2166136261u;
+    achievement_call(c,kh_main_original);
+}
+static void kh_install(void){
+    if(!kh_connect())return;
+    if(!achievement_hook("_Z16SofdecMgr_IsPlayi",kh_movie_wait,&kh_movie_original) ||
+       !achievement_hook("_Z22JobMgr_GetNumQueuedJobv",kh_jobs_wait,&kh_jobs_original))exit(64);
+    if(!achievement_hook("_ZN12MlTaskSystem8ExecMainEv",kh_main,&kh_main_original) ||
+       !achievement_hook("_Z23FrameRateMgr_ExecServerv",kh_rate,&kh_rate_original) ||
+       !achievement_hook("_ZN10CEnemyBase4MainEv",kh_outer,&kh_enemy_a) ||
+       !achievement_hook("_ZN10CEnemyBase4MainEv.",kh_inner,&kh_enemy_b))exit(64);
+}
+#endif
+
 
 enum {
     PLAYER_INDEX = 0x34,
@@ -1161,6 +1337,10 @@ int main(int argc, char **argv)
 #if defined(_WIN64) && !defined(LINDBERGH_VULKAN)
     host_high_scores_register(hotd4_read_high_scores);
     install_achievements();
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    kh_install();
+#endif
+
     install_reload_feedback();
 #endif
 #if defined(_WIN64) && !defined(LINDBERGH_VULKAN)

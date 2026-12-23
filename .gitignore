@@ -27,3 +27,9 @@ native-crosshair-source.txt
 /cache/
 /Setup Logs/
 /recompdata/
+
+/Beta/
+/dist/
+/_internal/
+/freeze/
+/*.spec

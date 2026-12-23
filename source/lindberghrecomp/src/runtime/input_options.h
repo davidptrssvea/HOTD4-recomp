@@ -169,8 +169,11 @@ static int raw_normalized(LONG value, int origin, int span)
 {
     return origin+(int)((int64_t)value*(span-1)/65535);
 }
+static void lan_raw(const RAWMOUSE *m);
+static void lan_clear(void);
 static void raw_release(void)
 {
+    if(getenv("H4_PEER")){lan_clear();return;}
     raw_held=remote_held=0;g_buttons=0;
     if(input_keyboard_active){keyboard_aim_clear(&keyboard_aim);keyboard_clock=0;g_held=g_cab_latch=0;}
     if(input_active_mode>=3)g_held &= ~(CAB_P2_TRIGGER|CAB_P2_RELOAD|CAB_P2_ACTION|CAB_P2_FIREMODE);
@@ -314,7 +317,7 @@ static LRESULT CALLBACK raw_window_proc(HWND window, UINT msg, WPARAM wp, LPARAM
         RAWINPUT input;UINT size=sizeof input;
         if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,&input,&size,sizeof(RAWINPUTHEADER))!=(UINT)-1 && input.header.dwType==RIM_TYPEMOUSE){
             int p=raw_player(input.header.hDevice,input.data.mouse.usFlags&MOUSE_MOVE_ABSOLUTE);
-            if(p>=0)raw_decode(p,&input.data.mouse);
+            if(getenv("H4_PEER")){if((p==0 && !getenv("H4_REL")) || (getenv("H4_REL") && !(input.data.mouse.usFlags&MOUSE_MOVE_ABSOLUTE)))lan_raw(&input.data.mouse);}else if(p>=0)raw_decode(p,&input.data.mouse);
         }
     }
     if(msg==WM_KILLFOCUS)raw_release();

@@ -1,3 +1,169 @@
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+/* Private LAN beta. Peer IPv4 and session agreed by the lobby.
+ * Replace these three functions with the upstream match transport.
+ * The 8-byte demo envelope is NOT part of the Kharvox payload. */
+#ifndef HOTD4_LOOPBACK_H
+#define HOTD4_LOOPBACK_H
+#include <winsock2.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+/* Single-threaded C11 port of hotd4-lockstep-7, without the launcher envelope.
+ * One zero-initialized peer per match. Seat 0 owns P1. Only pass messages
+ * from the current opponent and session to h4_receive. */
+#ifndef HOTD4_PEER_H
+#define HOTD4_PEER_H
+#include <stdint.h>
+#include <stddef.h>
+
+enum { H4_DELAY=5, H4_WINDOW=16, H4_INTERVAL=60, H4_MAX=12+6*H4_WINDOW };
+#define H4_BASIS UINT32_C(2166136261)
+typedef struct { uint32_t controls; uint16_t votes; } H4Sample;
+typedef struct { uint32_t p1, p2; uint16_t votes; int mismatch; } H4Grant;
+typedef struct {
+    uint32_t seat, tick, digest, state, inputs;
+    uint32_t remote_tick, remote_state, remote_inputs;
+    int pending, received;
+    H4Sample local[H4_WINDOW], remote[H4_WINDOW];
+} H4Peer;
+
+static inline uint32_t h4_mix(uint32_t h, uint32_t v) { return (h^v)*16777619u; }
+static inline uint16_t h4_joint(uint16_t a, uint16_t b) {
+    unsigned out=0;
+    for (unsigned m=15; m<=0xf000; m<<=4)
+        if (!((a^b)&m)) out|=a&m;
+    return (uint16_t)out;
+}
+static inline uint32_t h4_read(const uint8_t *p) {
+    return p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24);
+}
+static inline void h4_write(uint8_t *p, uint32_t v) {
+    for (unsigned i=0; i<4; ++i) p[i]=(uint8_t)(v>>(i*8));
+}
+static inline unsigned h4_count(uint32_t n) { return n<H4_WINDOW ? n+1 : H4_WINDOW; }
+static inline int h4_valid(uint32_t v) { return (v&2047)<1360 && ((v>>11)&1023)<768; }
+
+/* Called exactly once for each ExecMain. Keep the returned bytes for retries. */
+static inline size_t h4_begin(H4Peer *p, uint32_t hash, H4Sample s, uint8_t out[H4_MAX]) {
+    uint32_t n=p->tick;
+    if (p->pending || p->seat>1 || n>INT32_MAX-H4_WINDOW || !h4_valid(s.controls)) return 0;
+    p->pending=1;
+    p->local[n%H4_WINDOW]=s;
+    if (n%H4_INTERVAL==0) {
+        p->state=hash;
+        p->inputs=n?p->digest:H4_BASIS;
+        p->digest=H4_BASIS;
+    }
+    h4_write(out,n);
+    h4_write(out+4,p->state);
+    h4_write(out+8,p->inputs);
+    for (unsigned i=0; i<h4_count(n); ++i) {
+        H4Sample v=p->local[(n-i)%H4_WINDOW];
+        h4_write(out+12+6*i,v.controls);
+        out[16+6*i]=(uint8_t)v.votes;
+        out[17+6*i]=(uint8_t)(v.votes>>8);
+    }
+    return 12+6*h4_count(n);
+}
+
+/* Never evict a usable history with a partial, stale or impossible window. */
+static inline int h4_receive(H4Peer *p, const uint8_t *b, size_t len) {
+    if (len<18 || len>H4_MAX) return 0;
+    uint32_t n=h4_read(b);
+    if (n>INT32_MAX-H4_WINDOW || n>p->tick+H4_DELAY+1 ||
+        (p->received && n<=p->remote_tick) || len!=12+6*h4_count(n)) return 0;
+    for (unsigned i=0; i<h4_count(n); ++i)
+        if (!h4_valid(h4_read(b+12+6*i))) return 0;
+    for (unsigned i=0; i<h4_count(n); ++i) {
+        const uint8_t *s=b+12+6*i;
+        p->remote[i]=(H4Sample){h4_read(s),(uint16_t)(s[4]|(s[5]<<8))};
+    }
+    p->received=1;
+    p->remote_tick=n;
+    p->remote_state=h4_read(b+4);
+    p->remote_inputs=h4_read(b+8);
+    return 1;
+}
+
+/* Return zero while waiting. A fingerprint mismatch is diagnostic, never
+ * permission to skip, predict, roll back, or overwrite guest memory. */
+static inline int h4_grant(H4Peer *p, H4Grant *g) {
+    uint32_t n=p->tick, need=n<H4_DELAY?0:n-H4_DELAY;
+    int check=n%H4_INTERVAL==0;
+    if (!p->pending || !p->received || p->remote_tick<(check?n:need) ||
+        p->remote_tick>n+H4_DELAY+1 || p->remote_tick-need>=H4_WINDOW) return 0;
+    H4Sample a={0}, b={0};
+    if (n>=H4_DELAY) {
+        a=p->local[need%H4_WINDOW];
+        b=p->remote[p->remote_tick-need];
+    }
+    g->p1=p->seat?b.controls:a.controls;
+    g->p2=p->seat?a.controls:b.controls;
+    g->votes=h4_joint(a.votes,b.votes);
+    g->mismatch=check && (p->remote_state!=p->state || p->remote_inputs!=p->inputs);
+    p->digest=h4_mix(h4_mix(h4_mix(p->digest,g->p1),g->p2),g->votes);
+    p->pending=0;
+    ++p->tick;
+    return 1;
+}
+#endif
+
+
+typedef struct {
+    SOCKET fd;
+    struct sockaddr_in other;
+    uint32_t id;
+} H4Link;
+
+static int h4_open(H4Link *link, unsigned seat, uint32_t id) {
+    WSADATA wsa;
+    if (seat>1 || !id || WSAStartup(MAKEWORD(2,2),&wsa)) return 0;
+    link->fd=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if (link->fd==INVALID_SOCKET) return 0;
+    unsigned base=(getenv("H4_ONLINE") && seat==1) ? 41006 : 40996; const char *host=getenv("H4_PEER"); if(!host)return 0;
+    struct sockaddr_in local={0};
+    local.sin_family=AF_INET;
+    local.sin_addr.s_addr=htonl(!strncmp(host,"127.",4)?INADDR_LOOPBACK:INADDR_ANY);
+    local.sin_port=htons((unsigned short)(base+seat));
+    if (bind(link->fd,(const struct sockaddr *)&local,sizeof local)) return 0;
+    link->id=id;
+    link->other=local; link->other.sin_addr.s_addr=inet_addr(host); if(link->other.sin_addr.s_addr==INADDR_NONE)return 0;
+    link->other.sin_port=htons((unsigned short)(base+1-seat));
+    return 1;
+}
+static int h4_send(H4Link *link, const uint8_t *b, size_t len) {
+    uint8_t buf[8+H4_MAX]={'H','4','L','7'};
+    if (len>H4_MAX) return 0;
+    h4_write(buf+4,link->id);
+    memcpy(buf+8,b,len);
+    int n=(int)len+8;
+    int sent=sendto(link->fd,(const char*)buf,n,0,(const struct sockaddr*)&link->other,sizeof link->other);
+    return sent==n || (sent==SOCKET_ERROR && WSAGetLastError()==WSAECONNRESET);
+}
+/* 1 = packet accepted, 0 = timeout or ignored packet, -1 = fatal. */
+static int h4_poll(H4Link *link, H4Peer *p, int ms) {
+    fd_set rd;
+    FD_ZERO(&rd);
+    FD_SET(link->fd,&rd);
+    struct timeval tv={ms/1000,(ms%1000)*1000};
+    int ready=select(0,&rd,NULL,NULL,&tv);
+    if (ready<=0) return ready;
+    uint8_t buf[8+H4_MAX];
+    struct sockaddr_in from={0};
+    int size=sizeof from;
+    int n=recvfrom(link->fd,(char*)buf,sizeof buf,0,(struct sockaddr*)&from,&size);
+    if (n==SOCKET_ERROR) {
+        int e=WSAGetLastError();
+        return e==WSAECONNRESET || e==WSAEMSGSIZE ? 0 : -1;
+    }
+    if (n<8 || from.sin_addr.s_addr!=link->other.sin_addr.s_addr ||
+        from.sin_port!=link->other.sin_port || memcmp(buf,"H4L7",4) ||
+        h4_read(buf+4)!=link->id) return 0;
+    return h4_receive(p,buf+8,(size_t)n-8);
+}
+#endif
+#endif
 #include "frame_timing.h"
 #include "gameplay_options.h"
 #include <pthread.h>
@@ -307,6 +473,10 @@ int host_hotd4_start_binding(void){return hc_get(ACT_START1);}
 #endif
 int host_solo_player(void)
 {
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (getenv("HOTD4_COOP_DEMO")) return 0;
+#endif
+
 #if defined(HOTD4_DESKTOP_PAUSE) && !defined(LINDBERGH_OPENXR)
     if(input_keyboard_active || input_gamepad_active)return 0;
     return solo_player_enabled(game_profile()->solo_characters,input_active_solo,input_active_mode);
@@ -916,6 +1086,237 @@ static int low_latency_enabled(void)
 #endif
 }
 
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+/* H4 v7 / native/Hotd4Cabinet.h */
+// Shared by the local HOTD4 host and the arcade screen input bridge.
+// Never expose the two private motion flags as JVS buttons.
+enum { KH_SHAKE = 32u, KH_SHAKE_P1 = 1u << 26, KH_SHAKE_P2 = 1u << 27 };
+static inline unsigned kh_filter_buttons(unsigned buttons, int caught)
+{
+    unsigned result = buttons & ~(KH_SHAKE_P1 | KH_SHAKE_P2);
+    if (caught)
+        result &= ~(CAB_P1_RELOAD | CAB_P2_RELOAD | CAB_P1_FIREMODE | CAB_P2_FIREMODE);
+    if (buttons & KH_SHAKE_P1) result |= CAB_P1_RELOAD;
+    if (buttons & KH_SHAKE_P2) result |= CAB_P2_RELOAD;
+    return result;
+}
+
+// Both peers filter at the simulated tick, including when replaying history.
+// x:11, y:10, buttons:6, coin delta:5. Carry excess deposits to the next tick.
+enum { KH_COIN_SHIFT = 27 };
+static inline unsigned kh_pack_actions(unsigned buttons, unsigned total, unsigned *sent)
+{
+    unsigned delta = total - *sent;
+    if (delta > 31) delta = 31;
+    *sent += delta;
+    return ((buttons & 63u) << 21) | (delta << KH_COIN_SHIFT);
+}
+static inline unsigned kh_motion(unsigned buttons, unsigned seat)
+{
+    return (buttons & KH_SHAKE) ? (seat ? KH_SHAKE_P2 : KH_SHAKE_P1) : 0u;
+}
+
+/* H4 v7 / native/Cabinet.inc */
+static unsigned kh_buttons(unsigned value,unsigned seat){
+    unsigned b=value>>21;
+    unsigned bits=((b&1)?CAB_P1_TRIGGER:0)|((b&2)?CAB_P1_RELOAD:0)|
+        ((b&4)?CAB_P1_ACTION:0)|((b&16)?CAB_P1_FIREMODE:0);
+    if(seat)bits<<=CAB_P2_SHIFT;
+    if(b&8)bits|=seat?CAB_P2_START:CAB_P1_START;
+    return bits|kh_motion(b,seat);
+}
+static void kh_apply(unsigned a,unsigned b){
+    g_mouse_x=a&2047;g_mouse_y=(a>>11)&1023;
+    g_gun2_on=1;g_gun2_px=b&2047;g_gun2_py=(b>>11)&1023;
+    g_cab.coins[0]+=(a>>KH_COIN_SHIFT)+(b>>KH_COIN_SHIFT);
+    unsigned buttons=kh_buttons(a,0)|kh_buttons(b,1);
+    g_cab_latch|=buttons&~g_held;g_held=buttons;
+    g_pad_held=raw_held=remote_held=0;
+}
+void kh_boot(unsigned t){
+    unsigned start=(t>=480 && t%120<12)?8u<<21:0;
+    unsigned coin=(t>=310 && t<=420 && (t-310)%22==0)?1u<<KH_COIN_SHIFT:0;
+    kh_apply(870|(315<<11)|start|coin,715|(410<<11)|start);
+}
+
+/* H4 v7 / demo/Desktop.inc */
+/* Minimal SDL2 input for the local demo. Keep unsimulated input separate
+ * from both guest guns. Only kh_apply mutates simulated cabinet state. */
+static struct {
+    SDL_SpinLock lock;
+    unsigned aim, held, edges, coins, sent;
+} demo_input;
+static MouseShake motion;
+static int lx=680,ly=384,known,ox,oy,sx=100,sy=100,shake_on,grenade=2;
+static void lan_init(void){
+    const char *opt=getenv("H4_CAL");
+    if(opt)sscanf(opt,"%d,%d,%d,%d,%d,%d",&ox,&oy,&sx,&sy,&shake_on,&grenade);
+    SDL_AtomicLock(&demo_input.lock);if(!known)demo_input.aim=(680+ox)|((384+oy)<<11);SDL_AtomicUnlock(&demo_input.lock);
+    fprintf(stderr,"[lan] cal=%d,%d scale=%d,%d shake=%d grenade=%d\n",ox,oy,sx,sy,shake_on,grenade);
+}
+static void lan_reset(void){
+    demo_input.edges=demo_input.held=0;known=0;mouse_shake_reset(&motion);
+}
+static void lan_clear(void){
+    SDL_AtomicLock(&demo_input.lock);lan_reset();SDL_AtomicUnlock(&demo_input.lock);
+}
+static unsigned lan_button(int n){
+    return n==1?1:n==3?2:n==grenade?4:0;
+}
+static int clip_axis(int v,int max){return v<0?0:v>max?max:v;}
+static void lan_aim(int x,int y,Uint32 now){
+    x=clip_axis(x,1359);y=clip_axis(y,767);
+    if(known&&shake_on){
+        unsigned before=motion.pulses;
+        mouse_shake_motion(&motion,x-lx,y-ly,now);
+        if(motion.pulses!=before)demo_input.edges|=32;
+    }
+    lx=x;ly=y;known=1;
+    demo_input.aim=clip_axis(680+(x-680)*sx/100+ox,1359)|
+        (clip_axis(384+(y-384)*sy/100+oy,767)<<11);
+}
+static void lan_buttons(unsigned flags){
+    static const int ids[]={1,3,2,4,5};
+    for(int i=0;i<5;i++){
+        unsigned b=lan_button(ids[i]);
+        if(flags&(1u<<(2*i))){demo_input.held|=b;demo_input.edges|=b;}
+        if(flags&(2u<<(2*i)))demo_input.held&=~b;
+    }
+}
+static void lan_raw(const RAWMOUSE *m){
+    int x,y,absolute=m->usFlags&MOUSE_MOVE_ABSOLUTE;
+    if(absolute){
+        int v=m->usFlags&MOUSE_VIRTUAL_DESKTOP;
+        POINT p={raw_normalized(m->lLastX,v?GetSystemMetrics(SM_XVIRTUALSCREEN):0,GetSystemMetrics(v?SM_CXVIRTUALSCREEN:SM_CXSCREEN)),
+                 raw_normalized(m->lLastY,v?GetSystemMetrics(SM_YVIRTUALSCREEN):0,GetSystemMetrics(v?SM_CYVIRTUALSCREEN:SM_CYSCREEN))};
+        ScreenToClient(raw_window,&p);x=p.x;y=p.y;to_game(&x,&y);
+    }else{x=lx+clip_axis(m->lLastX,1360);y=ly+clip_axis(m->lLastY,768);
+          if(m->lLastX<0)x=lx+(m->lLastX < -1360?-1360:m->lLastX);
+          if(m->lLastY<0)y=ly+(m->lLastY < -768?-768:m->lLastY);}
+    SDL_AtomicLock(&demo_input.lock);
+    lan_aim(x,y,SDL_GetTicks());lan_buttons(m->usButtonFlags);
+    SDL_AtomicUnlock(&demo_input.lock);
+}
+static void lan_test(unsigned tick,unsigned who){
+    SDL_AtomicLock(&demo_input.lock);
+    unsigned burst=(tick+who*55)%156;
+    int x=who?975-(tick/5)%260:290+(tick/4)%380;
+    if(tick%400>=150 && tick%400<=156)x+=tick%2?70:-70;
+    lan_aim(x,who?360+(tick/9)%160:310+(tick/8)%130,tick*16);
+    lan_buttons((burst<75?1:2)|(burst>=100&&burst<104?4:8));
+    int n=grenade==2?4:grenade==4?6:8;
+    lan_buttons((tick==324+who*120?1:2)<<n);
+    if(tick%600==0)fprintf(stderr,"[lan] test t=%u raw=%d aim=%08x pulses=%u\n",tick,x,demo_input.aim,motion.pulses);
+    SDL_AtomicUnlock(&demo_input.lock);
+}
+
+static void demo_events(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type==SDL_QUIT) exit(0);
+        unsigned flag=0;
+        int down=0;
+        SDL_AtomicLock(&demo_input.lock);
+        if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)lan_reset();
+        if(input_active_mode!=2 && e.type==SDL_MOUSEMOTION && g_win.win){
+            int x=e.motion.x,y=e.motion.y;to_game(&x,&y);lan_aim(x,y,SDL_GetTicks());
+        } else if(input_active_mode!=2 && (e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP)){
+            int x=e.button.x,y=e.button.y;to_game(&x,&y);lan_aim(x,y,SDL_GetTicks());
+            down=e.type==SDL_MOUSEBUTTONDOWN;
+            flag=lan_button(e.button.button);
+        } else if ((e.type==SDL_KEYDOWN || e.type==SDL_KEYUP) && !e.key.repeat) {
+            down=e.type==SDL_KEYDOWN;
+            switch (e.key.keysym.sym) {
+                case SDLK_RETURN: flag=8; break;
+                case SDLK_f: flag=16; break;
+                case SDLK_g: flag=4; break;
+                case SDLK_s: flag=32; break; /* synthetic motion for testing only */
+                case SDLK_c: if (down) ++demo_input.coins; break;
+                default: break;
+            }
+        }
+        if (down) {
+            demo_input.held|=flag;
+            demo_input.edges|=flag;
+        } else demo_input.held&=~flag;
+        SDL_AtomicUnlock(&demo_input.lock);
+    }
+}
+static unsigned kh_sample(void) {
+    SDL_AtomicLock(&demo_input.lock);
+    unsigned result=demo_input.aim | kh_pack_actions(demo_input.held|demo_input.edges,
+                                                    demo_input.coins,&demo_input.sent);
+    demo_input.edges=0;
+    SDL_AtomicUnlock(&demo_input.lock);
+    return result;
+}
+
+/* H4 v7 / native/Session.inc */
+/* Native replacement for Kharvox's request/grant mailbox.
+ * The demo starts one process per seat. Open the match before tick zero. */
+static H4Peer kh_peer;
+static H4Link kh_net;
+int kh_connect(void) {
+    const char *opt=getenv("HOTD4_COOP_DEMO");
+    if (!opt) return 0;
+    char *end=NULL;
+    if ((opt[0]!='1' && opt[0]!='2') || opt[1]!=':' || opt[2]<'1' || opt[2]>'9') exit(70);
+    unsigned long long id=strtoull(opt+2,&end,10);
+    lan_init();
+    kh_peer.seat=(unsigned)(opt[0]-'1');
+    if (*end || id>UINT32_MAX || !h4_open(&kh_net,kh_peer.seat,(uint32_t)id)) {
+        fprintf(stderr,"[sync] invalid session or unavailable local port\n");
+        exit(71);
+    }
+    return 1;
+}
+unsigned kh_step(unsigned tick, unsigned hash, unsigned votes) {
+    if (tick!=kh_peer.tick || g_win.w!=1360 || g_win.h!=768) {
+        fprintf(stderr,"[sync] expected tick %u and 1360x768 cabinet\n",kh_peer.tick);
+        exit(73);
+    }
+    if(getenv("HOTD4_COOP_QA"))lan_test(tick,kh_peer.seat);
+    H4Sample s={kh_sample(),(uint16_t)votes};
+    if(getenv("H4_FAULT") && tick==120)hash^=1;
+    uint8_t bytes[H4_MAX];
+    size_t len=h4_begin(&kh_peer,hash,s,bytes);
+    if (!len) exit(73);
+    H4Grant grant;
+    Uint32 start=SDL_GetTicks(), limit=tick?15000u:180000u;
+    for (;;) {
+        if (!h4_send(&kh_net,bytes,len)) exit(72);
+        Uint32 sent=SDL_GetTicks();
+        for (;;) {
+            if (h4_grant(&kh_peer,&grant)) {
+                if (grant.mismatch)
+                    fprintf(stderr,"[sync] mismatch tick=%u state=%08x/%08x inputs=%08x/%08x\n",
+                        tick,kh_peer.state,kh_peer.remote_state,kh_peer.inputs,kh_peer.remote_inputs);
+                if(grant.mismatch)exit(74);
+                if(tick%60==0) {
+                    fprintf(stderr,"[grant] tick=%u inputs=%08x p1=%08x p2=%08x votes=%04x\n",tick,kh_peer.inputs,grant.p1,grant.p2,grant.votes);
+                    fflush(stderr);
+                }
+                const char *limit_tick=getenv("HOTD4_COOP_STOP");
+                if(limit_tick && tick>=strtoul(limit_tick,NULL,10)){
+                    fprintf(stderr,"[end] tick=%u digest=%08x\n",tick,kh_peer.digest);
+                    exit(0);
+                }
+                kh_apply(grant.p1,grant.p2);
+                return grant.votes;
+            }
+            Uint32 elapsed=SDL_GetTicks()-sent;
+            if (elapsed>=25u) break;
+            if (h4_poll(&kh_net,&kh_peer,(int)(25u-elapsed))<0) exit(72);
+            if (input_owner==SDL_ThreadID()) demo_events();
+        }
+        if (SDL_GetTicks()-start>=limit) {
+            fprintf(stderr,"[sync] peer timed out at tick %u\n",tick);
+            exit(72);
+        }
+    }
+}
+#endif
 void host_cabinet_input(CabinetInput *out)
 {
     static unsigned sampled = ~0u;
@@ -923,13 +1324,25 @@ void host_cabinet_input(CabinetInput *out)
         sampled = g_frame;
         pump();
     }
-    cabinet_autostart();
-    cabinet_script();
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (!getenv("HOTD4_COOP_DEMO"))
+#endif
+        cabinet_autostart();
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (!getenv("HOTD4_COOP_DEMO"))
+#endif
+        cabinet_script();
     double w = g_win.w ? g_win.w : DEFAULT_W, h = g_win.h ? g_win.h : DEFAULT_H;
     if (g_calib == 1)      { g_cab.gun_x = (int)(CAL_AX * w); g_cab.gun_y = (int)(CAL_AY * h); }
     else if (g_calib == 2) { g_cab.gun_x = (int)(CAL_BX * w); g_cab.gun_y = (int)(CAL_BY * h); }
     else gun_reading(g_mouse_x, g_mouse_y, w, h, &g_cab.gun_x, &g_cab.gun_y);
-    cabinet_p2_test();
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (!getenv("HOTD4_COOP_DEMO"))
+#endif
+        cabinet_p2_test();
     g_cab.gun2 = g_gun2_on;
     if (g_gun2_on) gun_reading(g_gun2_px, g_gun2_py, w, h, &g_cab.gun2_x, &g_cab.gun2_y);
     g_cab.screen_w = (int)w;
@@ -1120,6 +1533,10 @@ static void pump(void)
     SDL_Event e;
     Uint64 input_begin=frame_timing_on ? SDL_GetPerformanceCounter() : 0;
     if (!input_owner) input_owner = SDL_ThreadID();
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (getenv("HOTD4_COOP_DEMO")) { demo_events(); return; }
+#endif
     fake_keys();
     while (SDL_PollEvent(&e)) {
 #ifdef HOTD4_DESKTOP_PAUSE
@@ -1935,7 +2352,7 @@ static void draw_player_crosshair(int win_w, int win_h, int player)
     else if (base_scale > 2.2f) base_scale = 2.2f;
 
 #ifdef HOTD4_DESKTOP_PAUSE
-    if (hotd4_pause_enabled()) {
+    if (hotd4_pause_enabled() || getenv("H4_PEER")) {
         float reticle_scale=base_scale*crosshair_size_get()/100.0f;
         if(!extra_crosshair_draw(cx, cy, reticle_scale))red_crosshair(cx, cy, reticle_scale);
         goto restore_crosshair_state;
@@ -2030,6 +2447,7 @@ restore_crosshair_state:
 
 static void draw_crosshair_overlay(int win_w, int win_h)
 {
+    if(getenv("H4_PEER")){draw_player_crosshair(win_w,win_h,kh_peer.seat);crosshair_drawing_player=0;return;}
     draw_player_crosshair(win_w,win_h,host_solo_player());
     if (g_gun2_on) draw_player_crosshair(win_w,win_h,host_solo_player()^1);
     crosshair_drawing_player=0;
@@ -2959,6 +3377,10 @@ static void frame_gl(void *arg)
 #ifdef HOTD4_DESKTOP_PAUSE
         high_scores_hud_draw(win_w,win_h);
         achievement_draw(win_w, win_h);
+        if(getenv("H4_PEER")){
+            static int logged;
+            if(!logged){logged=1;fprintf(stderr,"[display] style=%d border=%d enabled=%d mode=%d\n",crosshair_style_get(),sinden_border_enabled(),settings()->crosshair,input_active_mode);}
+        }
         sinden_border_draw(win_w, win_h);
 #endif
 
@@ -3065,3 +3487,4 @@ static void host_frame_done(void)
 /* This game opens its window through GLUT; the X11/GLX seam that a GLX title
  * needs lives in hle_window.c and is Windows-only so far. */
 void hle_register_window(void) { }
+

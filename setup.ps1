@@ -1,5 +1,6 @@
-﻿[CmdletBinding()]
-param([string]$DumpPath,[string]$InstallDir,[string]$ToolchainPath,[int]$Jobs=0,[switch]$ValidateOnly,[switch]$NoDownload,[switch]$OpenXR,[switch]$RepairTools,[switch]$Portable,[ValidateSet('Portable','Shared')][string]$BuilderMode,[switch]$StageUpdate,[switch]$RecompPrepare)
+[CmdletBinding()]
+param([string]$DumpPath,[int]$Jobs=0,[switch]$ValidateOnly,[switch]$NoDownload)
+$InstallDir=Join-Path $PSScriptRoot 'Beta'
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
@@ -17,23 +18,25 @@ try {
     }
     . (Join-Path $PSScriptRoot 'tools\setup_support.ps1')
     Set-BuilderPhase '1/6 Package and dump verification'
-    if($RecompPrepare){
-        if(!$env:RECOMPLAUNCHER_DATA -or ![IO.Path]::IsPathRooted($env:RECOMPLAUNCHER_DATA)){throw 'Start Easy Setup from RecompLauncher.'}
-        $InstallDir=[IO.Path]::GetFullPath((Join-Path $env:RECOMPLAUNCHER_DATA 'HOTD4-PC'))
-        $Portable=$true
-        $retained=Join-Path $InstallDir 'game\disk0'
-        $DumpPath=$env:HOTD4_PREPARE_DUMP
-        if(!$DumpPath -or ![IO.Directory]::Exists($DumpPath)){$DumpPath=$retained}
-        if(![IO.Directory]::Exists($DumpPath)){throw 'Select your extracted HOTD4 Rev. A dump in Easy Setup.'}
+    if(!$DumpPath){
+        Add-Type -AssemblyName System.Windows.Forms
+        $picker=New-Object Windows.Forms.FolderBrowserDialog
+        $picker.Description='Select your existing HOTD4-PC folder or Rev. A disk0. Online Beta creates a separate copy.'
+        $picker.ShowNewFolderButton=$false
+        if($picker.ShowDialog() -ne 'OK'){exit 2}
+        $DumpPath=$picker.SelectedPath
     }
-    $interactive = !$DumpPath
-    if($interactive){
-        . (Join-Path $PSScriptRoot 'tools/setup_paths.ps1')
-        Write-Host 'Waiting for your dump and installation folders in the Setup dialog...'
-        $paths=Select-BuilderSetupPaths 'Normal' (Join-Path $PSScriptRoot 'HOTD4-PC') $InstallDir
-        if(!$paths){Write-Host 'Setup cancelled.';exit 0}
-        $DumpPath=$paths.DumpPath;$InstallDir=$paths.InstallDir;$Portable=$Portable -or $paths.Portable
-        if(!$BuilderMode -and $paths.Portable){$BuilderMode=$paths.BuilderMode}
+    $DumpPath=(Resolve-Path -LiteralPath $DumpPath).Path
+    if(Test-Path -LiteralPath (Join-Path $DumpPath 'game\disk0')){$DumpPath=Join-Path $DumpPath 'game\disk0'}
+    $dir=[IO.DirectoryInfo]::new($PSScriptRoot)
+    while($dir){
+        if((Test-Path -LiteralPath (Join-Path $dir.FullName 'Play HOTD4.exe')) -or (Test-Path -LiteralPath (Join-Path $dir.FullName 'elf\hod4M.elf'))){
+            throw 'Extract Online Beta outside the normal game installation and dump.'
+        }
+        $dir=$dir.Parent
+    }
+    if(Test-Path -LiteralPath $InstallDir){
+        if(((Get-Item -LiteralPath $InstallDir).Attributes -band [IO.FileAttributes]::ReparsePoint) -or !(Test-Path -LiteralPath (Join-Path $InstallDir '.online-beta'))){throw 'Use a fresh Online Beta folder.'}
     }
     $elfVariants=Get-Content -LiteralPath "$PSScriptRoot\tools\elf-variants.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     $DumpPath=(Resolve-Path -LiteralPath $DumpPath).Path
@@ -74,25 +77,14 @@ try {
         Write-Host 'Verified: The House of the Dead 4 (Rev A HD variant).'
     }
     if($ValidateOnly){Write-Host 'Package and dump validation passed. Nothing was installed.';exit 0}
-    if($interactive -and !$OpenXR){
-        Write-Host "Waiting for the OpenXR choice in the HOTD4 Setup dialog. Use Alt+Tab if it is behind this window."
-        $choice = [Windows.Forms.MessageBox]::Show(
-            'Build the optional OpenXR version alongside the desktop game? You will need a compatible PC VR headset and an active OpenXR runtime to play it.',
-            'HOTD4 Setup', 'YesNo', 'Question', 'Button2')
-        $OpenXR = $choice -eq [Windows.Forms.DialogResult]::Yes
+    if(!$ValidateOnly){
+        [void][IO.Directory]::CreateDirectory($InstallDir)
+        [IO.File]::WriteAllText((Join-Path $InstallDir '.online-beta'),'144')
     }
-    if(!$InstallDir){$InstallDir=Join-Path $PSScriptRoot 'HOTD4-PC'}
-    $InstallDir=[IO.Path]::GetFullPath($InstallDir)
-    $storage=Get-BuilderStorage $InstallDir ($StageUpdate -and !$RecompPrepare) $Portable $BuilderMode
-    $Portable=$storage.Mode -ne 'Standard'
-    $usePortableCache=$Portable -and !$ToolchainPath
-    if(!$ToolchainPath){$ToolchainPath=$storage.Toolchain}
-    $ToolchainPath=[IO.Path]::GetFullPath($ToolchainPath)
+    $storage=Get-BuilderStorage $InstallDir $false $true 'Portable'
+    $ToolchainPath=$storage.Toolchain
     Set-BuilderPhase '2/6 Host, paths and writable folders'
-    # A retained copy is already in place. Validate it as usual and skip copying it onto itself.
-    $reuseCopy=$RecompPrepare -and ([IO.Path]::GetFullPath($dump).TrimEnd('\','/') -eq $retained)
-    if($reuseCopy){$StageUpdate=$true}
-    Test-BuilderPreflight $PSScriptRoot $dump $InstallDir $ToolchainPath -ReuseCopy:$reuseCopy -PortableCache:$usePortableCache
+    Test-BuilderPreflight $PSScriptRoot $dump $InstallDir $ToolchainPath -PortableCache
     try {
         $logDir=Join-Path $storage.Base 'Logs'
         [void][IO.Directory]::CreateDirectory($logDir)
@@ -101,7 +93,6 @@ try {
         Write-Host "Setup log: $setupLog"
     } catch { Write-Host "Setup logging could not start: $($_.Exception.Message)" }
     Write-Host "Build tools ($($storage.Mode)): $ToolchainPath"
-    if($RepairTools -and $NoDownload){throw '-RepairTools needs downloads. Run without -NoDownload.'}
     $parent=Split-Path $ToolchainPath -Parent
     $setupLocks+=Enter-BuilderLock (Join-Path $PSScriptRoot '.hotd4-setup.lock')
     $setupLocks+=Enter-BuilderLock (Join-Path $parent ('.hotd4-'+(Split-Path $ToolchainPath -Leaf)+'.lock'))
@@ -110,12 +101,6 @@ try {
         [Environment]::SetEnvironmentVariable($key,$null,'Process')
     }
     $env:PYTHONUTF8='1';$env:PYTHONUNBUFFERED='1'
-    if($RepairTools -and [IO.Directory]::Exists($ToolchainPath)){
-        if(![IO.File]::Exists((Join-Path $ToolchainPath 'etc/pacman.conf')) -and ![IO.File]::Exists((Join-Path $ToolchainPath 'usr/bin/msys-2.0.dll'))){throw 'The chosen repair folder does not look like an MSYS2 cache. Select the existing MSYS2 folder.'}
-        $backup=$ToolchainPath+'.backup-'+[Guid]::NewGuid().ToString('N')
-        [IO.Directory]::Move($ToolchainPath,$backup)
-        Write-Host "Previous tool cache preserved: $backup"
-    }
     Set-BuilderPhase '3/6 Verified build tools'
     $bash=Join-Path $ToolchainPath 'usr\bin\bash.exe'
     if(!(Test-Path -LiteralPath $bash)){
@@ -164,12 +149,9 @@ try {
         Invoke-Checked $bash @('--login','-c','pacman -Syu --noconfirm') -AllowFailure
         Invoke-Checked $bash @('--login','-c','pacman -Syu --noconfirm && pacman -S --noconfirm mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python mingw-w64-x86_64-python-capstone mingw-w64-x86_64-SDL2 mingw-w64-x86_64-sdl3 mingw-w64-x86_64-glew mingw-w64-x86_64-openal mingw-w64-x86_64-zlib') -Attempts 3
         $problems=@(Get-BuilderToolProblems $ToolchainPath)
-        if($problems.Count){throw ('The tool cache is still incomplete: '+($problems -join ', ')+'. Run Setup -RepairTools to rebuild the cache. The old cache will be preserved.')}
+        if($problems.Count){throw ('The tool cache is still incomplete: '+($problems -join ', ')+'. Extract a fresh beta folder to rebuild the cache. The old cache will be preserved.')}
     }else{Write-Host 'Existing compiler, headers and Python import verified.'}
     Set-Content -LiteralPath $ready -Value '1'
-    if($OpenXR){
-        Install-BuilderOpenXR -Toolchain $ToolchainPath -NoDownload:$NoDownload
-    }
     Set-BuilderPhase '4/6 Isolated Python dependencies'
     $python=Join-Path $ToolchainPath 'mingw64\bin\python.exe'
     # The pure-Python ELF reader is no longer published in MINGW64. Keep a
@@ -186,23 +168,10 @@ try {
     Set-BuilderPhase '5/6 Local generation, compilation and installation'
     Write-Host 'Generating and compiling HOTD4 locally. This can take several minutes...'
     $buildArgs = @((Join-Path $PSScriptRoot 'tools\build.py'),'--dump',$dump,'--output',$InstallDir,'--toolchain',$ToolchainPath,'--jobs',[string]$Jobs)
-    if($OpenXR){$buildArgs += '--openxr'}
-    if(!$StageUpdate -and ($Portable -or [IO.File]::Exists((Join-Path $InstallDir 'portable.flag')))){
-        $Portable=$true
-        $buildArgs += '--portable'
-    }
-    if($StageUpdate){$buildArgs += '--stage-update'}
+    $buildArgs += '--portable'
     Invoke-Checked $python $buildArgs
-    if(!$StageUpdate -or $RecompPrepare){Save-BuilderStorage $storage}
-    if($reuseCopy){[IO.File]::WriteAllText((Join-Path $InstallDir 'portable.flag'),'1')}
-    if($StageUpdate){return}
-    Set-BuilderPhase '6/6 Installation complete'
-    if($OpenXR){Write-Host "VR launcher: $(Join-Path $InstallDir 'Play HOTD4 (VR OpenXR).cmd')"}
-    if(!$StageUpdate -and !$RecompPrepare){
-        . (Join-Path $PSScriptRoot 'tools/setup_paths.ps1')
-        if(!$Portable){Save-BuilderPathHistory 'Normal' $dump $InstallDir}
-    }
-    Write-Host "Ready. Open: $(Join-Path $InstallDir 'Play HOTD4.exe')"
+    Set-BuilderPhase '6/6 Online Beta ready'
+    Write-Host 'Open HOTD4 Online.exe to play.'
 } catch {
     [Console]::Error.WriteLine("Setup failed during: $setupPhase")
     [Console]::Error.WriteLine($_.Exception.Message)

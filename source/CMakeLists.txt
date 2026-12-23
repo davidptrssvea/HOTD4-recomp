@@ -33,6 +33,8 @@ endif()
 if(LINDBERGH_RENDERER STREQUAL "VULKAN")
     enable_language(CXX)
 endif()
+add_compile_definitions(H4_V7=1)
+set(CMAKE_C_STANDARD_LIBRARIES "${CMAKE_C_STANDARD_LIBRARIES} -lws2_32")
 add_subdirectory(lindberghrecomp)
 
 function(lindbergh_game id)

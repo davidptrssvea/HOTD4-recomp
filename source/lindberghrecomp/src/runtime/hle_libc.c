@@ -1031,6 +1031,17 @@ static void h_realpath(CPU *c)
 #endif
 }
 
+
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+/* H4 v7 / native/NewObject.inc */
+// Zero newly allocated scalar objects before the guest constructor runs.
+static void kh_new_object(CPU *c)
+{
+    uint32_t size = A32(0);
+    h_op_new(c);
+    if (c->eax) memset(GP(c->eax), 0, size);
+}
+#endif
 void hle_register_libc(void)
 {
     ctype_init();
@@ -1040,7 +1051,13 @@ void hle_register_libc(void)
 
     /* C++ allocation. Mangled, but plain C-linkage symbols as far as the PLT
      * is concerned, so they bind by name like anything else. */
-    hle_bind("_Znwj", h_op_new);         hle_bind("_Znaj", h_op_new);
+    
+#if defined(H4_V7) && defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    hle_bind("_Znwj", getenv("HOTD4_COOP_DEMO") ? kh_new_object : h_op_new);
+#else
+    hle_bind("_Znwj", h_op_new);
+#endif
+             hle_bind("_Znaj", h_op_new);
     hle_bind("_ZdlPv", h_op_delete);     hle_bind("_ZdaPv", h_op_delete);
     hle_bind("isprint", h_isprint);      hle_bind("nanosleep", h_nanosleep);
     hle_bind("__assert_fail", h_assert_fail);

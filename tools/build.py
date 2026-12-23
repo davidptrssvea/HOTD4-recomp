@@ -102,7 +102,7 @@ def main():
  print('Verified HOTD4 Rev A arcade dump:',dump,flush=True)
  if source_hash!=EXPECTED:
   print('Prepared and verified the HD ELF locally.',flush=True)
- operator_elf=find_operator_elf(dump,layout)
+ operator_elf=None
  if a.validate_only:return
  out=Path(a.output).resolve()
  for protected in [dump,ROOT/'source',ROOT/'ui',ROOT/'tools']:
@@ -133,23 +133,6 @@ def main():
    s,n=re.subn(r'static void th_'+name+r'\(CPU \*c\)\n\{.*?\n\}',lambda m:body,s,count=1,flags=re.S)
    if n!=1:raise ValueError('GL wrapper generation changed: '+name)
   thunk.write_text(s,encoding='utf-8');marker.write_text(signature)
- if operator_elf:
-  opgen=source/'games/hotd4test/generated';opgen.mkdir(parents=True,exist_ok=True)
-  opmarker=opgen/'local-build-signature.txt'
-  if not opmarker.exists() or opmarker.read_text()!=signature:
-   run([bin/'python.exe','-m','tools','recomp',operator_elf,opgen],cwd=source/'lindberghrecomp')
-   opthunk=opgen/'recomp_gl_thunks_windows.c'
-   with opthunk.open('w',encoding='utf-8') as f:
-    run([bin/'python.exe',source/'lindberghrecomp/tools/gen_gl_thunks.py',opgen/'recomp_imports.h',bin.parent/'include/GL/glew.h'],stdout=f)
-   text=opthunk.read_text(encoding='utf-8')
-   viewport_body = """static void th_glViewport(CPU *c)
-{
-    int x=(int)A32(0),y=(int)A32(1),w=(int)A32(2),h=(int)A32(3);
-    host_viewport_scale(&x,&y,&w,&h);glViewport(x,y,w,h);
-}"""
-   text,n=re.subn(r'static void th_glViewport\(CPU \*c\)\n\{.*?\n\}',lambda _:viewport_body,text,count=1,flags=re.S)
-   if n!=1:raise ValueError('Operator viewport wrapper generation changed.')
-   opthunk.write_text(text,encoding='utf-8');opmarker.write_text(signature)
  builds = {}
  for name, folder, game, openxr in [('hotd4-desktop.exe','build','hotd4',False),
                                    ('hotd4-testmenu.exe','build-testmenu','hotd4test',False),
@@ -185,41 +168,13 @@ def main():
    stage_path.replace(localdump/'elf/hod4M.elf')
   finally:
    stage_path.unlink(missing_ok=True)
- if operator_elf:
-  if not a.stage_update:
-   shutil.copy2(operator_elf,localdump/'elf/hod4testM.elf')
-   for name in ('LucidaConsole_12.tga','LucidaConsole_12.abc','logo.tga'):
-    font=operator_elf.parent/name
-    if font.is_file():shutil.copy2(font,localdump/'elf'/name)
-  run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',ROOT/'tools/operator-font.ps1','-OutputDir',app/'operator-assets'])
- for p in (ROOT/'ui').rglob('*'):
-  if p.is_file():
-   rel=p.relative_to(ROOT/'ui')
-   if p.name=='Play HOTD4 (VR OpenXR).cmd' and not a.openxr:
-    continue
-   dest=(out if p.name in ('Play HOTD4.cmd', 'Play HOTD4 (Performance Log).cmd', 'Play HOTD4 (VR OpenXR).cmd', 'Model Viewer.cmd') else app)/rel
-   if p.name=='lindbergh.ini' and dest.exists():continue
-   dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
- compiler=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
- for name in ('Play HOTD4.exe','Model Viewer.exe'):
-  run([compiler,'/nologo','/target:winexe','/platform:x64','/reference:System.Windows.Forms.dll',
-       '/out:'+str(out/name).replace('/', '\\'),str(ROOT/'tools/windows-launcher.cs').replace('/', '\\')])
- if not a.stage_update:
-  (out/'dump-path.txt').write_text(str(localdump),encoding='utf-8')
- if a.portable and not a.stage_update:
-  (out/'portable.flag').write_text('1',encoding='ascii')
- if not a.stage_update and not os.getenv('HOTD4_PREPARE_DUMP'):
-  try:
-   run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',app/'hotd-game-library.ps1','-RegisterOnly','-LibraryRecompDir',app,'-LibraryGame','Normal'])
-  except subprocess.CalledProcessError:
-   print('The game was installed, but automatic library registration failed. Use Locate installed game in the Game Library.',flush=True)
  licenses=app/'licenses';licenses.mkdir(exist_ok=True)
  for label,p in [('ports',source/'LICENSE'),('lindberghrecomp',source/'lindberghrecomp/LICENSE'),('pcrecomp',source/'lindberghrecomp/pcrecomp/LICENSE')]:shutil.copy2(p,licenses/(label+'.txt'))
  # Toolchain package license notices for libraries, including indirect DLLs.
  for p in (bin.parent/'share/licenses').glob('*'):
   if p.is_dir():shutil.copytree(p,licenses/'dependencies'/p.name,dirs_exist_ok=True)
  (out/'local-build.json').write_text(json.dumps({'built_locally':True,'elf_sha256':EXPECTED,'source_elf_sha256':source_hash,'generator_signature':signature,'package_manifest_sha256':digest(ROOT/'package-manifest.json'),'executable_sha256':digest(app/'hotd4-desktop.exe'),**({'openxr_executable_sha256':digest(app/'hotd4-vr.exe')} if (app/'hotd4-vr.exe').is_file() else {}),'built_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())},indent=2))
- print('\nBuild complete. Start: '+str(out/'Play HOTD4.exe'),flush=True)
+ print('\nBuild complete. Start: '+str(ROOT/'HOTD4 Online.exe'),flush=True)
 if __name__=='__main__':
  try:main()
  except Exception as e:print('Setup failed: '+str(e),file=sys.stderr);sys.exit(1)
