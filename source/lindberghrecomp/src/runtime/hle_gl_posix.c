@@ -387,10 +387,33 @@ static int relink_with_missing_varyings(GLuint p, const char *log)
     return done;
 }
 
+/* The movie loader treats any pending GL error as a link failure.
+ * Only isolate the YUV program from errors left by earlier draws. Never
+ * discard an error from glLinkProgram itself or override its status. */
+static GLuint pending_yuv_shader;
+static void begin_movie_link(GLuint program)
+{
+    if (!pending_yuv_shader) return;
+    GLuint attached[8];
+    GLsizei count = 0;
+    glGetAttachedShaders(program, 8, &count, attached);
+    for (GLsizei i = 0; i < count; ++i) {
+        if (attached[i] != pending_yuv_shader) continue;
+        pending_yuv_shader = 0;
+        for (int j = 0; j < 16; ++j) {
+            GLenum stale = glGetError();
+            if (stale == GL_NO_ERROR) break;
+            fprintf(stderr, "[gl] pending error %#x before YUV link %u\n", stale, program);
+        }
+        break;
+    }
+}
+
 /* A shader that fails to build draws nothing, silently. Say so. */
 static void h_glLinkProgramARB(CPU *c)
 {
     GLuint p = A32(0);
+    begin_movie_link(p);
     glLinkProgram(p);
     GLint ok = 0;
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
@@ -636,6 +659,9 @@ static void h_glShaderSourceARB(CPU *c)
     if (!joined) { for (GLsizei i = 0; i < n; i++) free(copy[i]); return; }
     for (GLsizei i = 0; i <= n; i++) { memcpy(cursor, host[i], (size_t)hl[i]); cursor += hl[i]; }
     *cursor = 0;
+    if (strstr(joined, "YCbCr2RGBMatrix") && strstr(joined, "YTexture") &&
+        strstr(joined, "CbTexture") && strstr(joined, "CrTexture"))
+        pending_yuv_shader = sh;
     char *portable = glsl_compat(joined);
     if (portable) { free(joined); joined = portable; }
 #ifdef LINDBERGH_GL4ES

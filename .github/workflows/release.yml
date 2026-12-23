@@ -53,6 +53,10 @@ jobs:
         run: python3 .release/test_build_support.py -v
       - name: Test verified operator executable discovery
         run: python3 .release/test_operator_elf.py -v
+      - name: Test HOTD4 shader compatibility
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror .release/test_hotd4_glsl.c source/lindberghrecomp/src/runtime/glsl_compat.c -o /tmp/hotd4-glsl-test
+          /tmp/hotd4-glsl-test
       - name: Test streaming audio ring positions
         run: |
           cc -std=c11 -Wall -Wextra -Werror .release/test_sega_audio_position.c -lm -o /tmp/hotd4-audio-position-test
