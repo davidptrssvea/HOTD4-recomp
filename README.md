@@ -1,4 +1,4 @@
-> **Online Co-op Beta 03** | [Download the beta](https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/mp-v1.3.44-beta.3) and [follow the separate setup guide](ONLINE.md). The regular builder documentation below applies to the stable release.
+> **Online Co-op Beta 04** | [Download the beta](https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/mp-v1.3.44-beta.4) and [follow the separate setup guide](ONLINE.md). The regular builder documentation below applies to the stable release.
 
 # HOTD4 Local Builder
 

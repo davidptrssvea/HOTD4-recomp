@@ -7,7 +7,7 @@
     },
     {
       "path": "setup.ps1",
-      "sha256": "870e571cf864b55bc2923e3a0bfb699de98ff1d4df16c72fc316da911d63ffa0"
+      "sha256": "f62d3cfae81c6affb7f6864fa021c492dfa8d08939d76ee5eb0b8289c9ece151"
     },
     {
       "path": "source/CMakeLists.txt",
@@ -595,7 +595,7 @@
     },
     {
       "path": "tools/setup_support.ps1",
-      "sha256": "265edfa3d9812b878ea448eda8355c3ac134c4da81542544f31613fb6dd68e27"
+      "sha256": "ad50da21832848eace292c46e10d870e0936412e4f3a3ca920fbfbef0b3b0525"
     },
     {
       "path": "tools/windows-launcher.cs",

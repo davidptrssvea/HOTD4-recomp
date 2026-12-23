@@ -22,6 +22,14 @@ class LauncherRouteTests(unittest.TestCase):
     def test_profile_in_release(self):
         manifest = json.loads((self.root / 'package-manifest.json').read_bytes())
         paths = {f['path'] for f in manifest['files']}
+        if (self.root / 'multiplayer/package_beta.py').is_file():
+            # The online preview runs its own local Setup, outside RecompLauncher.
+            self.assertTrue({'Setup.cmd', 'setup.ps1', 'tools/build.py'} <= paths)
+            self.assertTrue({'recomplauncher.json', 'Play HOTD4.cmd'}.isdisjoint(paths))
+            setup = (self.root / 'Setup.cmd').read_text()
+            self.assertIn('start "" "%~dp0HOTD4 Online.exe"', setup)
+            self.assertNotIn('Play HOTD4', setup)
+            return
         self.assertIn('recomplauncher.json', paths)
         profile = json.loads((self.root / 'recomplauncher.json').read_bytes())
         self.assertEqual(profile['prepare']['program'], ['Setup.cmd'])
@@ -40,6 +48,15 @@ class LauncherRouteTests(unittest.TestCase):
                 env = dict(os.environ, RECOMPLAUNCHER='1' if managed else '')
                 return subprocess.run([os.environ['COMSPEC'], '/d', '/c', 'Setup.cmd', *args],
                                       cwd=root, env=env, input=b'x', capture_output=True, timeout=15)
+            if (self.root / 'multiplayer/package_beta.py').is_file():
+                # Even with a managed environment, the MP installer
+                # must forward validation to its own sibling setup.ps1.
+                (root / 'setup.ps1').write_text("param([switch]$ValidateOnly)\n"
+                                                 "if ($ValidateOnly) { exit 0 }\nexit 2")
+                for managed in (True, False):
+                    self.assertEqual(launch('-ValidateOnly', managed=managed).returncode, 0)
+                    self.assertEqual(launch(managed=managed).returncode, 2)
+                return
             self.assertIn(b'missing or incomplete', launch().stderr)
             for base in (root, root / 'recompdata'):
                 install = base / 'HOTD4-PC'

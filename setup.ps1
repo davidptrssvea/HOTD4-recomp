@@ -166,6 +166,7 @@ try {
     Invoke-Checked $python @('-c','import capstone; from elftools.elf.elffile import ELFFile')
     Write-Host 'Python build dependencies verified.'
     Set-BuilderPhase '5/6 Local generation, compilation and installation'
+    Repair-OnlineSourceTimes -Root $PSScriptRoot -Files $manifest.files
     Write-Host 'Generating and compiling HOTD4 locally. This can take several minutes...'
     $buildArgs = @((Join-Path $PSScriptRoot 'tools\build.py'),'--dump',$dump,'--output',$InstallDir,'--toolchain',$ToolchainPath,'--jobs',[string]$Jobs)
     $buildArgs += '--portable'

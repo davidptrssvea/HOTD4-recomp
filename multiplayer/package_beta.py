@@ -27,16 +27,21 @@ def package():
         if p.is_file():
             files[p.relative_to(frozen).as_posix()]=p.read_bytes()
     assert '_internal/iroh/iroh_ffi.dll' in files
-    out=root.parent/'HOTD4-Online-v1.3.44-beta.3.zip'
+    out=root.parent/'HOTD4-Online-v1.3.44-beta.4.zip'
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for name,data in sorted(files.items()):
             assert not set(Path(name).parts)&{'game','disk0','runs','generated','build','.git','Beta'}
             assert Path(name).suffix.lower() not in ('.sfd','.elf','.obj','.bin','.adx','.dds','.iso','.log')
             assert not name.endswith('.exe') or name=='HOTD4 Online.exe'
-            z.writestr('HOTD4-Online/'+name,data)
+            # ZIP timestamps have no time zone. Keep source dates safely in
+            # the past, even when the archive crosses the date line.
+            entry=zipfile.ZipInfo('HOTD4-Online/'+name,(2020,1,1,0,0,0))
+            entry.external_attr=0o100644<<16
+            z.writestr(entry,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
     with zipfile.ZipFile(out) as z:
         assert z.testzip() is None
         assert len(z.namelist())==len(files)
+        assert all(i.date_time==(2020,1,1,0,0,0) for i in z.infolist())
         for name,data in files.items():
             assert z.read('HOTD4-Online/'+name)==data
     checksum=sha(out.read_bytes())+'  '+out.name+'\n'

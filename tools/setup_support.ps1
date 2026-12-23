@@ -1,4 +1,44 @@
 # Shared by the normal and Special local builders. Windows PowerShell 5.1.
+# ZIP file times are local wall-clock values. Correct only verified beta
+# source inputs, never the selected dump, existing builds or tool cache.
+function Repair-OnlineSourceTimes {
+    param([string]$Root, $Files)
+    $now = [DateTime]::UtcNow
+    $fixed = 0
+    $checkedDirs = @{}
+    foreach ($entry in $Files) {
+        $name = $entry.path
+        if (!$name.StartsWith('source/', [StringComparison]::Ordinal)) { continue }
+        $parts = $name.Split('/')
+        if ($name -match '[:\\]' -or $parts -contains '..' -or $parts -contains '.' -or $parts -contains '') {
+            throw "Unexpected source path in package manifest: $name"
+        }
+        $path = $Root
+        foreach ($part in $parts[0..($parts.Length-2)]) {
+            $path = [IO.Path]::Combine($path, $part)
+            if (!$checkedDirs.ContainsKey($path)) {
+                if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Linked source folder: $path. Extract the beta to a new folder."
+                }
+                $checkedDirs[$path] = $true
+            }
+        }
+        $path = [IO.Path]::Combine($path, $parts[-1])
+        if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Linked source file: $path. Extract the beta to a new folder."
+        }
+        if ([IO.File]::GetLastWriteTimeUtc($path) -le $now) { continue }
+        try {
+            [IO.File]::SetLastWriteTimeUtc($path, $now.AddSeconds(-2))
+            if ([IO.File]::GetLastWriteTimeUtc($path) -gt $now) { throw 'Timestamp is still in the future.' }
+        } catch {
+            throw "Cannot correct the future timestamp of $path. Check the Windows clock and extract the beta to a new writable folder. $($_.Exception.Message)"
+        }
+        $fixed++
+    }
+    if ($fixed) { Write-Host "Corrected future timestamps on $fixed packaged source files before building." }
+}
+
 function Invoke-Checked {
     param([string]$Exe,[string[]]$Arguments,[int]$Attempts=1,[switch]$AllowFailure)
     if(!(Get-Command -Name $Exe -ErrorAction SilentlyContinue)){throw "Build command is missing or cannot be found: $Exe"}

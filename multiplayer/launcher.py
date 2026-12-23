@@ -6,7 +6,7 @@ import sys, asyncio, internet, network
 from tkinter import filedialog
 ui=tk.Tk()
 ui.withdraw()
-ui.title('HOTD 4   /   Network Co-op   •   v1.3.44 • Online Beta 03')
+ui.title('HOTD 4   /   Network Co-op   •   v1.3.44 • Online Beta 04')
 ui.configure(bg='#10161d')
 ui.resizable(False,False)
 theme=ttk.Style()
@@ -26,7 +26,7 @@ def block(color):
  return f
 head=block('#10161d')
 label(head,'HOTD 4    /    NETWORK CO-OP',0,0,1,'white',('Segoe UI',17,'bold'))
-label(head,'REV. A      •      1.3.44     /     ONLINE BETA 03',1,0,1,'#ff7783')
+label(head,'REV. A      •      1.3.44     /     ONLINE BETA 04',1,0,1,'#ff7783')
 pages=ttk.Notebook(ui)
 pages.pack(fill='x',padx=14,pady=4)
 def page(name):

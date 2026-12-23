@@ -6,7 +6,7 @@ root=package/'Beta'
 exe=root/'HOTD4_Recomp/hotd4-desktop.exe'
 elf=root/'game/disk0/elf/hod4M.elf'
 PORT=40998
-MAGIC=b'HOTD4-1.3.44-MP03'
+MAGIC=b'HOTD4-1.3.44-MP04'
 defaults=dict(device='Mouse',style='Original Red',width=50,offsetX=0,offsetY=0,scaleX=100,scaleY=100,shake=True,grenade='Middle',window='1280x720',aa=0,af=0)
 styles=['Original Red','Blue Circle','Red Square','Name Entry']
 devices=['Mouse','Sinden','Gun4IR','Raw mouse','Raw lightgun']
