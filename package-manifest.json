@@ -15,7 +15,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "fedf0bc9baff20cdfca59c12f2d66719abe501c54ba7c35ebf02e78d9b883ae3"
+      "sha256": "3c7f56e35a28c4362c8f0af576db7b7473f266947991bf1379e88ada9082dde7"
     },
     {
       "path": "Setup.cmd",
@@ -102,6 +102,10 @@
       "sha256": "e4c9c80853f89894b97cf9dbacd958de41fc20dc03783bb6952c4969433cb223"
     },
     {
+      "path": "source/lindberghrecomp/src/runtime/chapter2_movie.h",
+      "sha256": "a01675a591784f8f2e4804f5dd4474f43754e8482cd170a87e6734af1208ddcf"
+    },
+    {
       "path": "source/lindberghrecomp/src/runtime/controls_menu.h",
       "sha256": "6c8577e598cb5c3bd9019b34826e8f90323cf0254a4e4d5ad9541e7cdb1222f2"
     },
@@ -183,7 +187,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/guest_mem.c",
-      "sha256": "923ff4d4c095489368f847249eeaf25735a37b8d504e7f7083600777435d16df"
+      "sha256": "3eecc16a684bf126b753b5046ff67d308dc7a4dbb1d45abe76655aae1b132fdc"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/high_scores.h",
@@ -227,7 +231,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_libc.c",
-      "sha256": "41dfa06b24a1dff46c8fc36dc1c0c683a2fd6b2235985a3f6a41c201e003b3ac"
+      "sha256": "b628e9165f371923870799bf25a7f4d5d822cdf76e0173448c1309c5da9b451b"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_matrix.c",
@@ -311,7 +315,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "a364730dbf03555c14f9ebdf860e62641723216cfbacf0ed5a8e8f717553cbe0"
+      "sha256": "0a5983a1cbdf9ee3f8a2c933b08c6cb3fd651e4ea627db0aaddac014e8ef9678"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",
@@ -1511,7 +1515,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "e0b8f1d871c13da150179ac78c7c53c512530756de6d550363d5d20bb86f3969"
+      "sha256": "af5e3b76c027f0cb52962754cc4ec2626aef75f67b1f663ce3dfdf48b9e1d3f6"
     },
     {
       "path": "ui/hotd-update.ps1",
