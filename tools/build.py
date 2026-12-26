@@ -12,6 +12,45 @@ def digest(p):
   for b in iter(lambda:f.read(1048576),b''):h.update(b)
  return h.hexdigest()
 
+def identical_data(src,dst):
+ with src.open('rb') as a, dst.open('rb') as b:
+  while True:
+   block=a.read(1024*1024)
+   if block!=b.read(1024*1024):return False
+   if not block:return True
+
+def copy_dump_file(src,dst):
+ # copy2 preserves the read-only attribute on Windows. The next Setup run
+ # cannot overwrite that copy directly, even when the data is identical.
+ import stat
+ src,dst=Path(src),Path(dst)
+ try:
+  info=dst.lstat()
+ except FileNotFoundError:
+  return shutil.copy2(src,dst)
+ if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or os.path.samefile(src,dst):
+  raise OSError(f"Refusing to overwrite a linked or non-regular game file: {dst}")
+ if info.st_mode & stat.S_IWRITE:
+  return shutil.copy2(src,dst)
+ if src.stat().st_size==info.st_size and identical_data(src,dst):
+  return str(dst)
+ # Only make the installed copy writable after staging the replacement.
+ with tempfile.NamedTemporaryFile(dir=dst.parent,prefix='.hotd-copy-',delete=False) as f:
+  tmp=Path(f.name)
+ try:
+  shutil.copy2(src,tmp)
+  dst.chmod(info.st_mode|stat.S_IWRITE)
+  try:
+   tmp.replace(dst)
+  except OSError:
+   dst.chmod(info.st_mode)
+   raise
+ finally:
+  if tmp.exists():
+   tmp.chmod(stat.S_IREAD|stat.S_IWRITE)
+   tmp.unlink()
+ return str(dst)
+
 def find_dump(path):
  p=path.resolve()
  if p.is_file():p=p.parent
@@ -177,7 +216,7 @@ def main():
  if not a.stage_update:
   localdump=out/'game/disk0';(localdump/'elf').mkdir(parents=True,exist_ok=True)
   for part in ('fs','drv'):
-   shutil.copytree(dump/layout[part],localdump/part,dirs_exist_ok=True)
+   shutil.copytree(dump/layout[part],localdump/part,dirs_exist_ok=True,copy_function=copy_dump_file)
   with tempfile.NamedTemporaryFile(dir=localdump/'elf',prefix='.hod4-',suffix='.tmp',delete=False) as staged:
    stage_path=Path(staged.name)
   try:
@@ -187,10 +226,10 @@ def main():
    stage_path.unlink(missing_ok=True)
  if operator_elf:
   if not a.stage_update:
-   shutil.copy2(operator_elf,localdump/'elf/hod4testM.elf')
+   copy_dump_file(operator_elf,localdump/'elf/hod4testM.elf')
    for name in ('LucidaConsole_12.tga','LucidaConsole_12.abc','logo.tga'):
     font=operator_elf.parent/name
-    if font.is_file():shutil.copy2(font,localdump/'elf'/name)
+    if font.is_file():copy_dump_file(font,localdump/'elf'/name)
   run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',ROOT/'tools/operator-font.ps1','-OutputDir',app/'operator-assets'])
  for p in (ROOT/'ui').rglob('*'):
   if p.is_file():

@@ -12,8 +12,54 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from build import runtime_dlls
+from build import runtime_dlls, copy_dump_file
 from build_support import build_jobs, run
+
+
+class DumpRetryTests(unittest.TestCase):
+    def setUp(self):
+        import stat
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.src = self.root / "source" / "afs" / "bank2als.pl"
+        self.src.parent.mkdir(parents=True)
+        self.src.write_bytes(b"old")
+        self.src.chmod(stat.S_IREAD)
+        self.dst = self.root / "installed" / "afs" / self.src.name
+        self.retry()
+
+    def retry(self):
+        shutil.copytree(self.root / "source", self.root / "installed",
+                        dirs_exist_ok=True, copy_function=copy_dump_file)
+
+    def test_identical_readonly_retry(self):
+        with patch("build.shutil.copy2", side_effect=AssertionError):
+            self.retry()
+        self.assertEqual(self.dst.read_bytes(), b"old")
+        self.assertFalse(self.src.stat().st_mode & 0o200)
+
+    def test_changed_same_size(self):
+        other = self.root / "new"
+        other.write_bytes(b"new")
+        copy_dump_file(other, self.dst)
+        self.assertEqual(self.dst.read_bytes(), b"new")
+        self.assertEqual(self.src.read_bytes(), b"old")
+
+    def test_replace_failure(self):
+        other = self.root / "new"
+        other.write_bytes(b"new")
+        other.chmod(0o400)
+        with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+            copy_dump_file(other, self.dst)
+        self.assertEqual(self.dst.read_bytes(), b"old")
+        self.assertFalse(self.dst.stat().st_mode & 0o200)
+        self.assertEqual(list(self.dst.parent.iterdir()), [self.dst])
+
+    def test_same_file(self):
+        with self.assertRaises(OSError):
+            copy_dump_file(self.src, self.src)
+        self.assertEqual(self.src.read_bytes(), b"old")
 
 
 class LauncherRouteTests(unittest.TestCase):

@@ -1,12 +1,13 @@
-# HOTD4 v1.3.46
+# HOTD4 v1.3.47
 
-## Invisible enemies and missing models
+Windows Setup can now retry an installation that previously copied read-only files. This fixes a reproducible cause of the "Permission denied" failure reported in [HOTD4 #21](https://github.com/davidptrssvea/HOTD4-recomp/issues/21).
 
-This stable release includes the shader fixes from AMD Preview 1 for #54 and #62, along with the widescreen HUD and Justice water fixes from v1.3.45.
+- Identical read-only copies are left in place. Changed files are staged before replacement.
+- If replacement fails, Setup preserves the previous file and restores its read-only attribute.
+- The original arcade files stay untouched. Missing source files or a destination that denies write access still require attention.
 
-- Fixed a shader compilation failure that could make enemies invisible while they could still hit you. The game now copies texture coordinates before modifying them and corrects bone indices, color inputs and depth sampling.
-- Isolated earlier OpenGL errors from movie shader linking. This addresses one possible cause of white cutscenes.
+If Setup previously stopped while copying game data, extract the new Local Builder ZIP and run **Setup.cmd** against the same installation folder with your original extracted files. No reinstall is needed for a working game.
 
-Update from the stable launcher or extract the Local Builder ZIP and run **Setup.cmd** with your own HOTD4 Rev. A files. The online co-op beta remains separate.
+This is a Windows builder update. No game files are included.
 
-**AMD feedback welcome.** Please test the Chapter 1 intro and the first enemies at the doors. If anything is missing, include your GPU, driver version, resolution and any shader errors in #62. Remove personal paths before posting logs.
+The optional vertical lightgun gesture, movie-edge experiment and wave diagnostics remain in [the separate preview](https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.47-preview.1).

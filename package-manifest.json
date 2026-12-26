@@ -15,7 +15,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "ceea0449bd272f01ef5afea938041b31e93897d37c22c8a35884c6415a4605b4"
+      "sha256": "fedf0bc9baff20cdfca59c12f2d66719abe501c54ba7c35ebf02e78d9b883ae3"
     },
     {
       "path": "Setup.cmd",
@@ -579,7 +579,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "850eae166eb055b3a0600253cd82d46b2ea3800061fbc8462a426df4664f83a0"
+      "sha256": "5b4c9386ee9a8c8947d147e3b29a87bdb3a04084484be323af0190e3fe62e828"
     },
     {
       "path": "tools/build_support.py",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "48c2b785126b9b7810622841bb389ab5b0b75076f1d4c81825ba7107e08471a4"
+      "sha256": "e0b8f1d871c13da150179ac78c7c53c512530756de6d550363d5d20bb86f3969"
     },
     {
       "path": "ui/hotd-update.ps1",
