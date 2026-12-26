@@ -100,6 +100,22 @@ static void h_wave_copy(CPU *c)
     int repair = !rd32(self + 0x84) && cw == 1920 && ch == 1080 &&
                  w >= 1920 && h >= 1080 &&
                  (w > 1920 || h > 1080);
+    /* Report each distinct large copy once, including copies that bypass
+     * the 1080p workaround. Keep the log bounded for animated effects. */
+    static struct { uint32_t mode, cw, ch; } seen[8];
+    static unsigned count;
+    if (w > 1920 && cw >= 640 && count < 8) {
+        uint32_t mode = rd32(self + 0x84);
+        unsigned i = 0;
+        while (i < count && (seen[i].mode != mode || seen[i].cw != cw || seen[i].ch != ch)) ++i;
+        if (i == count) {
+            seen[i].mode = mode;
+            seen[i].cw = cw;
+            seen[i].ch = ch;
+            ++count;
+            fprintf(stderr, "[wave] mode=%u copy=%ux%u target=%dx%d repair=%d\n", mode,cw,ch,w,h,repair);
+        }
+    }
     if (repair) {
         wr32(self + 0x8c, w);
         wr32(self + 0x90, h);
@@ -313,7 +329,21 @@ static void h_movie_load(CPU *c)
         uint32_t bx=rd32(vertex),by=rd32(vertex+4);
         float x,y;memcpy(&x,&bx,4);memcpy(&y,&by,4);
         raw[2*i]=x;raw[2*i+1]=y;
-        x*=sx;y*=sy;mapped[2*i]=x;mapped[2*i+1]=y;
+    }
+    /* Full-width widescreen movies can have discoloured pixels inside
+     * the decoded image even with CLAMP_TO_EDGE. Move two columns per
+     * side at 1080p outside the viewport. Keep inset movies untouched. */
+    unsigned left=0,right=0;
+    for(unsigned i=0;i<4;i++){
+        left+=fabsf(raw[2*i])<0.01f;
+        right+=fabsf(raw[2*i]-1280.0f)<0.01f;
+    }
+    float guard=!screen_four_three && left==2 && right==2 ? ceilf(width/960.0f) : 0;
+    for(unsigned i=0;i<4;i++){
+        uint32_t vertex=vertices+i*24,bx,by;
+        float x=raw[2*i]*sx,y=raw[2*i+1]*sy;
+        if(guard)x+=raw[2*i]<640.0f ? -guard : guard;
+        mapped[2*i]=x;mapped[2*i+1]=y;
         memcpy(&bx,&x,4);memcpy(&by,&y,4);wr32(vertex,bx);wr32(vertex+4,by);
     }
     fprintf(stderr,"[movie-aspect] id=%d type=%d source=(%.3f,%.3f)-(%.3f,%.3f) mapped=(%.3f,%.3f)-(%.3f,%.3f) target=%dx%d\n",
@@ -1275,7 +1305,10 @@ int main(int argc, char **argv)
     const char *wave = "_ZN21SpkSpangleCopyTexture10ServerDrawEh";
     uint32_t wave_va = guest_symbol(wave);
     original_copy_texture = wave_va ? dispatch_lifted(wave_va) : NULL;
-    if (original_copy_texture) guest_override(wave, h_wave_copy);
+    if (!original_copy_texture || !guest_override(wave, h_wave_copy))
+        fprintf(stderr, "[wave] ServerDraw hook unavailable\n");
+    else
+        fprintf(stderr, "[wave] ServerDraw hook installed\n");
     original_system=g_hle_handlers[HLE_system];
     hle_bind("system",h_operator_request);
     host_cabinet_button_filter(mouse_grab_buttons);

@@ -15,7 +15,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "ceea0449bd272f01ef5afea938041b31e93897d37c22c8a35884c6415a4605b4"
+      "sha256": "22dbeb61fce00133defcc2abc9ff1ca06da8a76cbc905df548d16b6552973d02"
     },
     {
       "path": "Setup.cmd",
@@ -47,7 +47,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "b4b634412ce916e227c6d5a0caceb7bfe2dd85427b08cedb9a90c8bcd34d6256"
+      "sha256": "8afe7365cf6aae3ada0c74409d33ec22a022a68033c63d1c685ab869edd6bd67"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -271,7 +271,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "6f5cd1b7fae1426db7254da4d42c69bce864bdd495634d58c6907c3c398a4439"
+      "sha256": "956c54b19ba10500bf2d9d1ebaf77a6fe7697fc73f5be562e01cb09a4c6d8447"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -303,7 +303,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
-      "sha256": "3054581af780db716ddcde23056465a4b0250e0da6fe2131446e4f9a7c2182fe"
+      "sha256": "084e2fc78cd703272c9e6a8c515918a2caffa89c2ee92daf175f748784bb0b14"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/keyboard_aim.h",
@@ -635,7 +635,7 @@
     },
     {
       "path": "ui/Play HOTD4.cmd",
-      "sha256": "dd05a04390cf0b20bc18489311ab2457dde2ec08f89655a0cfae262e88873072"
+      "sha256": "2eb44f7f93ce7f546e8959b884daded99b9affd479066f8f362e7f21134ed1b6"
     },
     {
       "path": "ui/achievement-assets/bronze.png",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "48c2b785126b9b7810622841bb389ab5b0b75076f1d4c81825ba7107e08471a4"
+      "sha256": "cb7da67973a42f02687fee643e035b35e9407963be6b5fed4e6656288044a3db"
     },
     {
       "path": "ui/hotd-update.ps1",
@@ -1555,7 +1555,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "8927f94112a0e8b025b48986c410b41be1b26da482ed142db9ae7e0a1c382d76"
+      "sha256": "cdcf30dcb61bf44761b87803458f4613f4183267be3249368ae956fcdde79264"
     },
     {
       "path": "ui/lindbergh.ini",

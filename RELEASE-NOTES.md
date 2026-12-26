@@ -1,12 +1,9 @@
-# HOTD4 v1.3.46
+# HOTD4 v1.3.47-preview.1
 
-## Invisible enemies and missing models
+Windows desktop preview. Extract the Local Builder ZIP and run **Setup.cmd** with your own Rev. A files in a separate installation. The stable updater does not recognize preview version labels.
 
-This stable release includes the shader fixes from AMD Preview 1 for #54 and #62, along with the widescreen HUD and Justice water fixes from v1.3.45.
+- **Cutscene edges (#56)**. Full-width widescreen movies extend two pixels past each side at 1080p and four at 4K. Please check the opening movie for remaining green lines. Inset movies and 4:3 layouts keep their original framing.
+- **Lightgun shake (#28)**. In Graphics and input, select Lightgun (Raw Input), enable **Vertical shake to reload / escape grabs (preview)** and save. With the pointer on screen, move up, down and up quickly, covering at least 8% of screen height each time. This uses absolute aim tracking and defaults to off.
+- **Justice wave (#57)**. Added limited [wave] logging to identify which copy sizes the game uses above 1080p. The 4K black area remains under investigation. From the installation folder in PowerShell, run `$env:HOTD4_PERFORMANCE_LOG='1'` followed by `& '.\Play HOTD4.exe'` and exit the game normally. The Performance Logs folder will contain a .graphics.txt file with wave and movie layout details.
 
-- Fixed a shader compilation failure that could make enemies invisible while they could still hit you. The game now copies texture coordinates before modifying them and corrects bone indices, color inputs and depth sampling.
-- Isolated earlier OpenGL errors from movie shader linking. This addresses one possible cause of white cutscenes.
-
-Update from the stable launcher or extract the Local Builder ZIP and run **Setup.cmd** with your own HOTD4 Rev. A files. The online co-op beta remains separate.
-
-**AMD feedback welcome.** Please test the Chapter 1 intro and the first enemies at the doors. If anything is missing, include your GPU, driver version, resolution and any shader errors in #62. Remove personal paths before posting logs.
+Synthetic C tests cover the movie geometry, gesture and reload signals, and existing wave workaround. In-game rendering and physical Sinden behavior still need confirmation.

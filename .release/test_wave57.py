@@ -1,5 +1,6 @@
 """Run Rev A's full-screen wave copy hook against stub guest memory."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 
@@ -7,6 +8,7 @@ host = (Path(__file__).resolve().parents[1] / "source/games/hotd4/src/host.c").r
 hook = host[host.index("static void h_wave_copy("):host.index("static void install_movie_edges(")]
 code = r"""
 #include <assert.h>
+#include <stdio.h>
 #include <stdint.h>
 typedef struct { uint32_t esp; } CPU;
 static uint32_t memory[128], expected_w, expected_h, calls;
@@ -47,6 +49,6 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "wave.c"
     path.write_text(code)
     exe = path.with_suffix(".exe")
-    subprocess.run(["gcc", "-std=c11", str(path), "-o", str(exe)], check=True)
+    subprocess.run([os.environ.get("CC", "gcc"), "-std=c11", str(path), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 print("PASS wave copy size, projection exclusions and guest state restoration")

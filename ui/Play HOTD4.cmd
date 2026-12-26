@@ -188,6 +188,14 @@ function Invoke-Hotd4 {
                             $gameErrors = $game.StandardError.ReadToEnd()
                             $game.WaitForExit()
                             $exitCode = $game.ExitCode
+                            if ($timingPath) {
+                                $graphics = [regex]::Matches($gameErrors, '(?m)^\[(?:wave|movie-aspect)\] [^\r\n]+')
+                                if ($graphics.Count) {
+                                    try {
+                                        [IO.File]::WriteAllLines([IO.Path]::ChangeExtension($timingPath,'graphics.txt'), [string[]]$graphics.Value)
+                                    } catch { Write-Warning "Could not save graphics diagnostics: $_" }
+                                }
+                            }
                             if ($exitCode -notin 0,74,75 -and $gameErrors) { [Console]::Error.WriteLine($gameErrors.TrimEnd()) }
                         } finally {
                             $game.Dispose()

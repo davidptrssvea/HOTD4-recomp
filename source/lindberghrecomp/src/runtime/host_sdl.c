@@ -303,6 +303,7 @@ int host_hotd4_start_binding(void){return hc_get(ACT_START1);}
 #define input_gamepad_active 0
 #define input_keyboard_active 0
 #define raw_held 0u
+#define gun_shake_buttons() 0u
 #define remote_held 0u
 #endif
 int host_solo_player(void)
@@ -934,7 +935,7 @@ void host_cabinet_input(CabinetInput *out)
     if (g_gun2_on) gun_reading(g_gun2_px, g_gun2_py, w, h, &g_cab.gun2_x, &g_cab.gun2_y);
     g_cab.screen_w = (int)w;
     g_cab.screen_h = (int)h;
-    g_cab.buttons = g_auto | (g_scripted ? 0 : g_held | g_pad_held | raw_held | remote_held);
+    g_cab.buttons = g_auto | (g_scripted ? 0 : g_held | g_pad_held | raw_held | remote_held | gun_shake_buttons());
     *out = g_cab;
     if (!g_scripted) out->buttons |= g_cab_latch;
     if(!game_profile()->joystick)out->buttons=gameplay_offscreen_buttons(out->buttons,gameplay_offscreen_reload(),g_mouse_x,g_mouse_y,g_gun2_on,g_gun2_px,g_gun2_py,g_win.w,g_win.h);
@@ -970,7 +971,7 @@ void host_cabinet_input(CabinetInput *out)
  * for a game hook that needs one switch (a gun's reload) between reads. */
 unsigned host_cabinet_buttons(void)
 {
-    unsigned buttons = g_auto | (g_scripted ? 0 : g_held | g_pad_held | raw_held | remote_held | g_cab_latch);
+    unsigned buttons = g_auto | (g_scripted ? 0 : g_held | g_pad_held | raw_held | remote_held | gun_shake_buttons() | g_cab_latch);
     if(!game_profile()->joystick)buttons=gameplay_offscreen_buttons(buttons,gameplay_offscreen_reload(),g_mouse_x,g_mouse_y,g_gun2_on,g_gun2_px,g_gun2_py,g_win.w,g_win.h);
     buttons=solo_player_buttons(buttons,host_solo_player());
     return g_cab_button_filter ? g_cab_button_filter(buttons) : buttons;

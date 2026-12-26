@@ -9,6 +9,53 @@ static int input_keyboard_active;
 static int input_pref_mode, input_active_mode, input_pref_aa, input_pref_vsync, input_prefs_loaded;
 static int input_pref_solo,input_active_solo;
 static int raw_suspended;
+static int gun_shake_enabled;
+/* Track vertical extrema in game coordinates. Three alternating strokes
+ * of at least 8% of screen height distinguish a shake from one correction. */
+typedef struct {
+    int valid, peak, direction, strokes;
+    uint32_t start, pulse;
+    int pulsing;
+} GunShake;
+static GunShake gun_shake[2];
+
+static void gun_shake_sample(GunShake *s, int y, int height, uint32_t now)
+{
+    if (!s->valid || now - s->start > (s->strokes ? 550u : 250u)) {
+        s->valid = 1;
+        s->peak = y;
+        s->start = now;
+        s->direction = s->strokes = 0;
+        return;
+    }
+    if (!s->strokes && y == s->peak) s->start = now;
+    int dy = y - s->peak;
+    int sign = dy > 0 ? 1 : -1;
+    if (sign != s->direction) {
+        if (abs(dy) * 100 < height * 8) return;
+        if (!s->strokes) s->start = now;
+        s->direction = sign;
+        if (++s->strokes == 3) {
+            s->pulse = now;
+            s->pulsing = 1;
+            s->valid = 0;
+        }
+    }
+    s->peak = y;
+}
+
+static unsigned gun_shake_buttons(void)
+{
+    if (!gun_shake_enabled || input_active_mode != 2 || raw_suspended) return 0;
+    uint32_t now = SDL_GetTicks();
+    unsigned buttons = 0;
+    for (int p = 0; p < 2; ++p) {
+        GunShake *s = &gun_shake[p];
+        if (s->pulsing && now - s->pulse >= 60) s->pulsing = 0;
+        if (s->pulsing) buttons |= p ? CAB_P2_RELOAD : CAB_P1_RELOAD;
+    }
+    return buttons;
+}
 static float input_mouse_speed;
 static int input_mouse_smoothing;
 static const float mouse_speeds[] = {0.50f, 0.75f, 1.00f, 1.25f, 1.50f, 2.00f, 2.50f, 3.00f, 4.00f, 5.00f, 6.00f, 8.00f};
@@ -63,6 +110,7 @@ static void input_options_load(void)
     input_mouse_speed = settings()->mouse_sens;
     if (!isfinite(input_mouse_speed) || input_mouse_speed <= 0.0f) input_mouse_speed = 1.0f;
     char value[32];
+    gun_shake_enabled = input_read("vertical-shake.txt",value,sizeof value) && !strcmp(value,"1");
     input_pref_vsync=env_int("LINDBERGH_VSYNC",0);
     if(input_read("vsync-profile.txt",value,sizeof value))
         input_pref_vsync=!strcmp(value,"1");
@@ -171,6 +219,7 @@ static int raw_normalized(LONG value, int origin, int span)
 }
 static void raw_release(void)
 {
+    memset(gun_shake,0,sizeof gun_shake);
     raw_held=remote_held=0;g_buttons=0;
     if(input_keyboard_active){keyboard_aim_clear(&keyboard_aim);keyboard_clock=0;g_held=g_cab_latch=0;}
     if(input_active_mode>=3)g_held &= ~(CAB_P2_TRIGGER|CAB_P2_RELOAD|CAB_P2_ACTION|CAB_P2_FIREMODE);
@@ -199,6 +248,12 @@ static void raw_decode(int player, const RAWMOUSE *mouse)
         if(x<0 || x>=g_win.w)x=g_win.w/2;if(y<0 || y>=g_win.h)y=g_win.h/2;
         x+=(int)(mouse->lLastX*settings()->mouse_sens);y+=(int)(mouse->lLastY*settings()->mouse_sens);
         x=x<0?0:x>=g_win.w?g_win.w-1:x;y=y<0?0:y>=g_win.h?g_win.h-1:y;
+    }
+    if (gun_shake_enabled && input_active_mode == 2) {
+        if ((mouse->usFlags & MOUSE_MOVE_ABSOLUTE) && x > 0 && x < g_win.w-1 && y > 0 && y < g_win.h-1)
+            gun_shake_sample(&gun_shake[player], y, g_win.h, SDL_GetTicks());
+        else
+            memset(&gun_shake[player], 0, sizeof gun_shake[player]);
     }
     if(player){g_gun2_on=1;g_gun2_px=x;g_gun2_py=y;}else{g_mouse_x=x;g_mouse_y=y;}
     const unsigned bits[3]={player?CAB_P2_TRIGGER:CAB_P1_TRIGGER,player?CAB_P2_RELOAD:CAB_P1_RELOAD,player?CAB_P2_ACTION:CAB_P1_ACTION};
