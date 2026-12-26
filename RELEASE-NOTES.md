@@ -1,9 +1,15 @@
-# HOTD4 v1.3.47-preview.1
+# HOTD4 v1.3.49-preview.1 for Windows
 
-Windows desktop preview. Extract the Local Builder ZIP and run **Setup.cmd** with your own Rev. A files in a separate installation. The stable updater does not recognize preview version labels.
+## Justice ramp effect at high resolutions (#57)
 
-- **Cutscene edges (#56)**. Full-width widescreen movies extend two pixels past each side at 1080p and four at 4K. Please check the opening movie for remaining green lines. Inset movies and 4:3 layouts keep their original framing.
-- **Lightgun shake (#28)**. In Graphics and input, select Lightgun (Raw Input), enable **Vertical shake to reload / escape grabs (preview)** and save. With the pointer on screen, move up, down and up quickly, covering at least 8% of screen height each time. This uses absolute aim tracking and defaults to off.
-- **Justice wave (#57)**. Added limited [wave] logging to identify which copy sizes the game uses above 1080p. The 4K black area remains under investigation. From the installation folder in PowerShell, run `$env:HOTD4_PERFORMANCE_LOG='1'` followed by `& '.\Play HOTD4.exe'` and exit the game normally. The Performance Logs folder will contain a .graphics.txt file with wave and movie layout details.
+The game can request a 3840 × 2160 screen copy even when the drawable area is only 1920 × 1080. This can leave most of the wave effect black. The Windows desktop renderer now resolves the visible viewport and scales it into the full distortion texture when the two sizes differ. Matching sizes keep the original copy path.
 
-Synthetic C tests cover the movie geometry, gesture and reload signals, and existing wave workaround. In-game rendering and physical Sinden behavior still need confirmation.
+**Testing:** I reproduced the partial black screen in the Chapter 1 Justice sequence using a hidden test build that jumps to the encounter. I verified the correction with a 4K game setting on a 1080p surface with 4× MSAA and on a 1440p surface with MSAA off. A native 4K run with 4× MSAA retained the original path. The reporter's exact fullscreen configuration still needs confirmation.
+
+## How to try it
+
+1. Download the Local Builder ZIP and run Setup into a separate folder using your own supported arcade data. Keep your stable install. The stable updater does not install previews.
+2. Run **Play HOTD4 (Performance Log).cmd** at your usual resolution. Check the slide and splash during the Justice fight and exit normally.
+3. Please report your desktop and game resolutions in [#57](https://github.com/davidptrssvea/HOTD4-recomp/issues/57). If the effect is still incomplete, attach the .graphics.txt file from Performance Logs. Both console and GUI performance launches now capture the graphics diagnostics.
+
+Includes the v1.3.48 in-memory Chapter 2 correction, installer retry changes and earlier preview options for cutscene edges and vertical lightgun shake. The shake option remains off by default. No separate movie patch is required.

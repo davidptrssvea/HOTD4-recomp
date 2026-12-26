@@ -637,7 +637,7 @@ static void h_fopen (CPU *c)
     FILE *f = host_device_refused(ASTR(0)) ? NULL : guest_fopen(ASTR(0), ASTR(1));
     if (getenv("LINDBERGH_OPENS") || !f)
         fprintf(stderr, "[open] fopen(%s, %s) -> %s\n", ASTR(0), ASTR(1), f ? "ok" : "FAILED");
-    RET(guest_file_wrap(f));
+    RET(guest_file_opened(f, ASTR(0), ASTR(1)));
 }
 static void h_fclose(CPU *c)
 {
@@ -646,7 +646,7 @@ static void h_fclose(CPU *c)
     guest_file_release(A32(0));
     RET(r);
 }
-static void h_fread (CPU *c) { RET(fread(APTR(0), A32(1), A32(2), AFILE(3))); }
+static void h_fread (CPU *c) { RET(guest_file_read(APTR(0), A32(1), A32(2), A32(3))); }
 static void h_fwrite(CPU *c) { RET(fwrite(APTR(0), A32(1), A32(2), AFILE(3))); }
 static void h_fseek (CPU *c) { RET(fseek(AFILE(0), AI32(1), AI32(2))); }
 static void h_ftell (CPU *c) { RET(ftell(AFILE(0))); }

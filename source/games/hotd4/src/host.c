@@ -87,6 +87,70 @@ static void h_movie_wrap(CPU *c)
     original_tex_parameter(c);
 }
 
+/* The guest requests a full logical screen even when SDL presents it on
+ * a smaller desktop. Resolve first because MSAA blits cannot also scale. */
+static HleHandler wave_original_gl_copy;
+static _Thread_local unsigned wave_depth;
+static int wave_blit(GLuint texture, const GLint *vp, int w, int h)
+{
+    GLuint fb[2] = {0}, color = 0;
+    GLint saved_rb = 0;
+    GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    int ok = 0;
+    glGetIntegerv(GL_RENDERBUFFER_BINDING, &saved_rb);
+    glGenFramebuffers(2, fb);
+    glGenRenderbuffers(1, &color);
+    if (!fb[0] || !fb[1] || !color) goto done;
+    glBindRenderbuffer(GL_RENDERBUFFER, color);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, vp[2], vp[3]);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb[0]);
+    glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+    if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) goto done;
+    glDisable(GL_SCISSOR_TEST);
+    glBlitFramebuffer(vp[0], vp[1], vp[0]+vp[2], vp[1]+vp[3], 0, 0, vp[2], vp[3],
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb[0]);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb[1]);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) goto done;
+    glBlitFramebuffer(0, 0, vp[2], vp[3], 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    ok = 1;
+done:
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindRenderbuffer(GL_RENDERBUFFER, saved_rb);
+    if (scissor) glEnable(GL_SCISSOR_TEST);
+    glDeleteFramebuffers(2, fb);
+    glDeleteRenderbuffers(1, &color);
+    return ok;
+}
+
+static void wave_gl_copy(CPU *c)
+{
+    static unsigned samples;
+    int w, h;
+    lindbergh_window_size(&w, &h);
+    if (wave_depth && GLEW_VERSION_3_0 && A32(0) == GL_TEXTURE_2D &&
+        !A32(1) && !A32(2) && !A32(3) && (int)A32(6) == w && (int)A32(7) == h) {
+        GLint vp[4] = {0}, tw = 0, th = 0, tex = 0, read = 0, draw = 0;
+        glGetIntegerv(GL_VIEWPORT, vp);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
+        int scaled = !read && !draw && tex && tw == w && th == h &&
+                     vp[2] > 0 && vp[3] > 0 && (vp[2] != w || vp[3] != h) &&
+                     wave_blit((GLuint)tex, vp, w, h);
+        if (samples < 8 && getenv("LINDBERGH_FRAME_TIMINGS")) {
+            fprintf(stderr, "[wave] GL texture=%d size=%dx%d viewport=%d,%d %dx%d source=%d,%d copy=%dx%d scaled=%d\n",
+                    tex, tw, th, vp[0], vp[1], vp[2], vp[3], (int)A32(4), (int)A32(5), w, h, scaled);
+            ++samples;
+        }
+        if (scaled) return;
+    }
+    wave_original_gl_copy(c);
+}
+
 /* Rev A SpkSpangleCopyTexture::ServerDraw, full-screen path only.
  * A cached smaller copy leaves the top/right of the distortion texture
  * stale. Mode zero copies the viewport. Projected effects use other modes. */
@@ -121,7 +185,10 @@ static void h_wave_copy(CPU *c)
         wr32(self + 0x90, h);
     }
     push32(c, caller);
+    unsigned old_depth = wave_depth;
+    wave_depth = !rd32(self + 0x84);
     original_copy_texture(c);
+    wave_depth = old_depth;
     if (repair) {
         wr32(self + 0x8c, cw);
         wr32(self + 0x90, ch);
@@ -1302,6 +1369,9 @@ int main(int argc, char **argv)
 #endif
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
     install_movie_edges();
+    wave_original_gl_copy = g_hle_handlers[HLE_glCopyTexSubImage2D];
+    if (wave_original_gl_copy)
+        g_hle_handlers[HLE_glCopyTexSubImage2D] = wave_gl_copy;
     const char *wave = "_ZN21SpkSpangleCopyTexture10ServerDrawEh";
     uint32_t wave_va = guest_symbol(wave);
     original_copy_texture = wave_va ? dispatch_lifted(wave_va) : NULL;

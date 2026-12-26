@@ -15,7 +15,7 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "sha256": "22dbeb61fce00133defcc2abc9ff1ca06da8a76cbc905df548d16b6552973d02"
+      "sha256": "25f66621fac684733cfe601ba5aa2093febd516567e37029636ce03966380cb1"
     },
     {
       "path": "Setup.cmd",
@@ -47,7 +47,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "8afe7365cf6aae3ada0c74409d33ec22a022a68033c63d1c685ab869edd6bd67"
+      "sha256": "cde1ace1f6e5024cabcbd191634fcd3d74e8627ce0b7fc015d2d2cdc993f535d"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -100,6 +100,10 @@
     {
       "path": "source/lindberghrecomp/src/runtime/cabinet_buttons.h",
       "sha256": "e4c9c80853f89894b97cf9dbacd958de41fc20dc03783bb6952c4969433cb223"
+    },
+    {
+      "path": "source/lindberghrecomp/src/runtime/chapter2_movie.h",
+      "sha256": "a01675a591784f8f2e4804f5dd4474f43754e8482cd170a87e6734af1208ddcf"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/controls_menu.h",
@@ -183,7 +187,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/guest_mem.c",
-      "sha256": "923ff4d4c095489368f847249eeaf25735a37b8d504e7f7083600777435d16df"
+      "sha256": "3eecc16a684bf126b753b5046ff67d308dc7a4dbb1d45abe76655aae1b132fdc"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/high_scores.h",
@@ -227,7 +231,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_libc.c",
-      "sha256": "41dfa06b24a1dff46c8fc36dc1c0c683a2fd6b2235985a3f6a41c201e003b3ac"
+      "sha256": "b628e9165f371923870799bf25a7f4d5d822cdf76e0173448c1309c5da9b451b"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_matrix.c",
@@ -311,7 +315,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "a364730dbf03555c14f9ebdf860e62641723216cfbacf0ed5a8e8f717553cbe0"
+      "sha256": "0a5983a1cbdf9ee3f8a2c933b08c6cb3fd651e4ea627db0aaddac014e8ef9678"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",
@@ -579,7 +583,7 @@
     },
     {
       "path": "tools/build.py",
-      "sha256": "850eae166eb055b3a0600253cd82d46b2ea3800061fbc8462a426df4664f83a0"
+      "sha256": "5b4c9386ee9a8c8947d147e3b29a87bdb3a04084484be323af0190e3fe62e828"
     },
     {
       "path": "tools/build_support.py",
@@ -1511,7 +1515,7 @@
     },
     {
       "path": "ui/hotd-update-version.txt",
-      "sha256": "cb7da67973a42f02687fee643e035b35e9407963be6b5fed4e6656288044a3db"
+      "sha256": "6ed63871a823d640074f46b250e9cf79ea9bedaa5fc30794f47bfdfb4fc27adb"
     },
     {
       "path": "ui/hotd-update.ps1",

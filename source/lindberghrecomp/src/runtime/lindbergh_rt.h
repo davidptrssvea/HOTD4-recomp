@@ -187,6 +187,8 @@ int      guest_mem_init(void);
 /* A host FILE* as the guest holds it: a small guest block that carries the
  * host pointer. The guest never looks inside a FILE, it only passes it back. */
 uint32_t guest_file_wrap(FILE *f);
+uint32_t guest_file_opened(FILE *file, const char *path, const char *mode);
+size_t guest_file_read(void *dst, size_t size, size_t count, uint32_t handle);
 FILE    *guest_file(uint32_t handle);
 void     guest_file_release(uint32_t handle);
 #define AFILE(n) guest_file(A32(n))

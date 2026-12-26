@@ -193,13 +193,15 @@ uint32_t guest_strdup_static(const char *s)
  * fclose; a handle that does not carry the magic is refused, not followed. */
 #define FILE_MAGIC 0x46494C45u        /* "FILE" */
 
-typedef struct { uint32_t magic, pad; FILE *f; } GuestFile;
+#include "chapter2_movie.h"
+typedef struct { uint32_t magic, repair_movie; FILE *f; } GuestFile;
 
 uint32_t guest_file_wrap(FILE *f)
 {
     if (!f) return 0;
     GuestFile *g = (GuestFile *)guest_alloc(sizeof *g, 16);
     g->magic = FILE_MAGIC;
+    g->repair_movie = 0;
     g->f = f;
     return H2G(g);
 }
@@ -213,6 +215,28 @@ FILE *guest_file(uint32_t handle)
         return NULL;
     }
     return g->f;
+}
+
+uint32_t guest_file_opened(FILE *file, const char *path, const char *mode)
+{
+    uint32_t handle = guest_file_wrap(file);
+    if (handle && chapter2_match(file, path, mode)) {
+        ((GuestFile *)G2H(handle))->repair_movie = 1;
+        fprintf(stderr, "[movie] Chapter 2 correction enabled in memory (#55)\n");
+    }
+    return handle;
+}
+
+size_t guest_file_read(void *dst, size_t size, size_t count, uint32_t handle)
+{
+    FILE *file = guest_file(handle);
+    if (!file || !size || !count) return 0;
+    GuestFile *g = (GuestFile *)G2H(handle);
+    if (!g->repair_movie) return fread(dst, size, count, file);
+    long pos = ftell(file);
+    size_t items = fread(dst, size, count, file);
+    chapter2_filter(dst, pos, items * size);
+    return items;
 }
 
 void guest_file_release(uint32_t handle)
