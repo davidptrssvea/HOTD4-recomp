@@ -24,7 +24,9 @@ def package():
         for name in names:
             info=zipfile.ZipInfo('HOTD4-Local-Builder/'+name,(2026,11,17,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16
             z.writestr(info,(ROOT/name).read_bytes(),compresslevel=9)
-    downloads = [out]
+    import runpy
+    edition = runpy.run_path(str(ROOT / '.github/no-artwork/no_artwork.py'))
+    downloads = [out, edition['build'](out)]
     if TAG == 'v1.2.3':
         launcher = ROOT.parent / 'Play-HOTD4.cmd'
         with zipfile.ZipFile(out) as archive:
