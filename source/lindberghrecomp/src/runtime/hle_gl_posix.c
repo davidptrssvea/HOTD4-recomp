@@ -296,10 +296,46 @@ static void h_glClampColorARB(CPU *c)
     (void)c;
 #endif
 }
+static GLuint g_cur_glsl_prog;
+#define MAX_USER_UNIF_PROGS 512
+static struct { GLuint prog; GLint loc; } g_user_unif_progs[MAX_USER_UNIF_PROGS];
+static int g_n_user_unif_progs;
+
+static void user_unif_note(GLuint prog, GLint loc)
+{
+    if (!prog || loc < 0) return;
+    for (int i = 0; i < g_n_user_unif_progs; i++) {
+        if (g_user_unif_progs[i].prog == prog) { g_user_unif_progs[i].loc = loc; return; }
+    }
+    if (g_n_user_unif_progs < MAX_USER_UNIF_PROGS) {
+        g_user_unif_progs[g_n_user_unif_progs].prog = prog;
+        g_user_unif_progs[g_n_user_unif_progs].loc = loc;
+        g_n_user_unif_progs++;
+    }
+}
+
+static void user_unif_forget(GLuint prog)
+{
+    for (int i = 0; i < g_n_user_unif_progs; i++) {
+        if (g_user_unif_progs[i].prog == prog) {
+            g_user_unif_progs[i] = g_user_unif_progs[--g_n_user_unif_progs];
+            return;
+        }
+    }
+}
+
+static GLint user_unif_loc(GLuint prog)
+{
+    for (int i = 0; i < g_n_user_unif_progs; i++) {
+        if (g_user_unif_progs[i].prog == prog) return g_user_unif_progs[i].loc;
+    }
+    return -1;
+}
+
 static void h_glCreateShaderObjectARB(CPU *c)  { RET(glCreateShader(A32(0))); }
 static void h_glAttachObjectARB(CPU *c)        { glAttachShader(A32(0), A32(1)); }
 static void h_glDetachObjectARB(CPU *c)        { glDetachShader(A32(0), A32(1)); }
-static void h_glUseProgramObjectARB(CPU *c)    { arb_use_glsl(A32(0)); glUseProgram(A32(0)); }
+static void h_glUseProgramObjectARB(CPU *c)    { g_cur_glsl_prog = A32(0); arb_use_glsl(g_cur_glsl_prog); glUseProgram(g_cur_glsl_prog); }
 /* NVIDIA linked a fragment shader that reads a varying its vertex shader
  * never writes, and left the value undefined; Apple refuses the link. The
  * House of the Dead 4's shared fragment shaders read texture coordinates some
@@ -494,9 +530,68 @@ static void h_glProgramStringARB(CPU *c)
 static void h_glDeleteObjectARB(CPU *c)
 {
     GLuint h = A32(0);
-    if (glIsProgram(h)) glDeleteProgram(h); else glDeleteShader(h);
+    if (glIsProgram(h)) {
+        user_unif_forget(h);
+        if (g_cur_glsl_prog == h) g_cur_glsl_prog = 0;
+        glDeleteProgram(h);
+    } else glDeleteShader(h);
 }
-static void h_glGetUniformLocationARB(CPU *c) { RET((uint32_t)glGetUniformLocation(A32(0), ASTR(1))); }
+static void h_glDeleteProgram(CPU *c)
+{
+    GLuint h = A32(0);
+    user_unif_forget(h);
+    if (g_cur_glsl_prog == h) g_cur_glsl_prog = 0;
+    glDeleteProgram(h);
+}
+static void h_glGetUniformLocationARB(CPU *c)
+{
+    GLuint prog = A32(0);
+    const char *name = ASTR(1);
+    GLint loc = glGetUniformLocation(prog, name);
+    if (name && loc >= 0 && strncmp(name, "nngluUserUniform", 16) == 0 &&
+        (name[16] == '\0' || strcmp(name + 16, "[0]") == 0))
+        user_unif_note(prog, loc);
+    RET((uint32_t)loc);
+}
+static void h_glUniform4fvARB(CPU *c)
+{
+    GLint loc = AI32(0);
+    GLsizei count = AI32(1);
+    const GLfloat *v = (const GLfloat *)APTR(2);
+    if (v && count > 3 && loc >= 0 && g_n_user_unif_progs > 0) {
+        GLuint prog = g_cur_glsl_prog;
+        if (!prog || user_unif_loc(prog) != loc) {
+            GLint cur = 0;
+            glGetIntegerv(GL_CURRENT_PROGRAM, &cur);
+            prog = (GLuint)cur;
+        }
+        if (prog && user_unif_loc(prog) == loc) {
+            GLint vp[4] = { 0, 0, 0, 0 };
+            glGetIntegerv(GL_VIEWPORT, vp);
+            if (vp[2] > 0 && vp[3] > 0) {
+                float stack_buf[256];
+                float *buf = count <= 64 ? stack_buf : (float *)malloc((size_t)count * 4 * sizeof(float));
+                if (buf) {
+                    memcpy(buf, v, (size_t)count * 4 * sizeof(float));
+                    buf[12] = (float)vp[2];
+                    buf[13] = (float)vp[3];
+                    buf[14] = (float)vp[0];
+                    buf[15] = (float)vp[1];
+                    glUniform4fv(loc, count, buf);
+                    if (buf != stack_buf) free(buf);
+                    static int logged;
+                    if (!logged) {
+                        logged = 1;
+                        fprintf(stderr, "[gl] nngluUserUniform[3] synced to active viewport (%d,%d %dx%d)\n",
+                                vp[0], vp[1], vp[2], vp[3]);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+    glUniform4fv(loc, count, v);
+}
 static void h_glGetAttribLocationARB(CPU *c)  { RET((uint32_t)glGetAttribLocation(A32(0), ASTR(1))); }
 
 /* GL_OBJECT_*_ARB pnames share their values with the core ones, except
@@ -958,10 +1053,15 @@ void hle_register_gl(void)
     hle_bind("glAttachObjectARB", h_glAttachObjectARB); gl_bind_named("glAttachObjectARB", h_glAttachObjectARB);
     hle_bind("glDetachObjectARB", h_glDetachObjectARB); gl_bind_named("glDetachObjectARB", h_glDetachObjectARB);
     hle_bind("glUseProgramObjectARB", h_glUseProgramObjectARB); gl_bind_named("glUseProgramObjectARB", h_glUseProgramObjectARB);
+    hle_bind("glUseProgram", h_glUseProgramObjectARB); gl_bind_named("glUseProgram", h_glUseProgramObjectARB);
     hle_bind("glLinkProgramARB", h_glLinkProgramARB); gl_bind_named("glLinkProgramARB", h_glLinkProgramARB);
     hle_bind("glCompileShaderARB", h_glCompileShaderARB); gl_bind_named("glCompileShaderARB", h_glCompileShaderARB);
     hle_bind("glDeleteObjectARB", h_glDeleteObjectARB); gl_bind_named("glDeleteObjectARB", h_glDeleteObjectARB);
+    hle_bind("glDeleteProgram", h_glDeleteProgram); gl_bind_named("glDeleteProgram", h_glDeleteProgram);
     hle_bind("glGetUniformLocationARB", h_glGetUniformLocationARB); gl_bind_named("glGetUniformLocationARB", h_glGetUniformLocationARB);
+    hle_bind("glGetUniformLocation", h_glGetUniformLocationARB); gl_bind_named("glGetUniformLocation", h_glGetUniformLocationARB);
+    hle_bind("glUniform4fvARB", h_glUniform4fvARB); gl_bind_named("glUniform4fvARB", h_glUniform4fvARB);
+    hle_bind("glUniform4fv", h_glUniform4fvARB); gl_bind_named("glUniform4fv", h_glUniform4fvARB);
     hle_bind("glGetAttribLocationARB", h_glGetAttribLocationARB); gl_bind_named("glGetAttribLocationARB", h_glGetAttribLocationARB);
     hle_bind("glGetObjectParameterivARB", h_glGetObjectParameterivARB); gl_bind_named("glGetObjectParameterivARB", h_glGetObjectParameterivARB);
 #ifdef LINDBERGH_GL4ES

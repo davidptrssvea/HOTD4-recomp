@@ -35,6 +35,8 @@ void xo_draw_panel(const float mvp[16], int w, int h);
 /* A small label the same way (the frame rate readout), its own picture. */
 void xo_label_upload(const unsigned char *rgba, int w, int h);
 void xo_draw_label(const float mvp[16], int w, int h);
+/* Crisp shootable 4:3 arcade screen border in VR. */
+void xo_draw_aim_border(const float mvp[16], float aspect, int w, int h);
 
 /* What gun g's (0/1) ray points at: queues a read of the world's depth array at
  * the n samples' pixels, and returns the distance t of the first sample that

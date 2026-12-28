@@ -17,6 +17,7 @@ void stereo_frame_end(void);            /* at the swap: draws the second eye */
 void stereo_bind_window(void);
 /* glXCreatePbuffer: the game draws into pbuffers, which are the eyes too */
 void stereo_pbuffer_made(void);
+int stereo_h4_card_visible(void);
 
 void stereo_eye_size(int w, int h);
 /* The host's own framebuffer for an eye (an XR swapchain image). */
@@ -28,12 +29,15 @@ void stereo_set_eye(int eye, const float view[16], float tan_l, float tan_r, flo
 void stereo_set_eye_head(int eye, const float view[16]);
 void stereo_hud_head_locked(int on);
 void stereo_aim_on_hud(int on);
+void stereo_set_laser_end(int player, const float end[3], float scale);
 void stereo_set_gun_ray(int player, const float o[3], const float d[3], int ok);
 int  stereo_gun_ray(int player, float o[3], float d[3]);   /* a headset gun's ray (player 0/1) in the game camera's space; 0: none */
 int  stereo_aims_on_hud(void);
 int  stereo_ray_to_hud(const float o[3], const float d[3], int head, float *x, float *y, float *reach);
 /* The HUD is drawn on a screen this far in front of the game camera. */
 void stereo_set_screen_distance(float d);
+#define H4_REFERENCE_METERS 3.f
+void stereo_set_xr_screen(float meters, float scale);
 /* A ray in game camera space -> the point it aims at on that screen, in the
  * game's 640x480 pixels. Returns 0 if it points away. */
 int  stereo_ray_to_screen(const float o[3], const float d[3], float *x, float *y);
@@ -43,6 +47,18 @@ int  stereo_ray_to_screen(const float o[3], const float d[3], float *x, float *y
 int  stereo_aim_box(const float o[3], const float d[3], int head, float *x, float *y, float *reach);
 int  stereo_hud_is_head_locked(void);
 void stereo_set_hud_pitch(float degrees);
+/* In-order game pass markers. The replay inherits its draw flags. */
+enum { H4_FRAME=1, H4_HOLD=2, H4_MOVIE=4, H4_BRANCH=8, H4_SPRITES=16, H4_IMPACT=32, H4_IMPACT_P2=64, H4_ATTRACT=128, H4_PLAYING=256, H4_REFLECT_MIRROR=512, H4_REFLECT_COPY=1024 };
+void stereo_hotd4_pass(unsigned flags);
+/* Slot zero means ordinary drawing. The other slots survive both eye passes. */
+enum { H4_BONUS_MAX=16, H4_BONUS_SHIFT=16 };
+typedef struct {
+    unsigned slot;
+    float x, y, depth, nx, ny, blend;
+} H4BonusAnchor;
+void stereo_hotd4_bonus_anchor(const H4BonusAnchor *anchor);
+void stereo_hotd4_impact_pose(int player, const float orig[3], const float hit[3], int valid);
+void stereo_set_aim_border(int enabled);
 void stereo_capture(void);
 int  stereo_aim_box_rect(int i, float r[4]);
 void stereo_game_size(int *w, int *h);

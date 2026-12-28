@@ -94,7 +94,9 @@ void lg_stereo_eye_projection(const float *p,int kind,const LgStereoProjection *
     const float d=eye->screen_distance;
     float screen[16];identity(screen);
     screen[0]=d/eye->screen_lens[0];screen[5]=d/eye->screen_lens[1];
-    screen[10]=-.02f*d;screen[14]=-d;
+    /* Even a perspective route preview lives on the same plane its ray hits. */
+    screen[10]=kind==LG_STEREO_PANEL ? 0.0f : -.02f*d;
+    screen[14]=-d;
     const float zn=.25f*d,zf=4*d;
     frustum(e,-t[0]*zn,t[1]*zn,-t[2]*zn,t[3]*zn,zn,zf);
     multiply(ev,e,eye->hud_view);multiply(ev,ev,screen);multiply(out,ev,p);

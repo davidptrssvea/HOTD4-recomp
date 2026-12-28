@@ -10,8 +10,8 @@ extern "C" {
 #endif
 
 #define XM_W 768                /* the panel's picture, in pixels */
-#define XM_H 860
-#define XM_ROWS 21
+#define XM_H 896
+#define XM_ROWS 22
 
 typedef struct {
     const char *label;

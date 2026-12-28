@@ -68,6 +68,76 @@ static char *writable_uvs(char *s)
     return out;
 }
 
+static char *replace_all_str(char *s, const char *needle, const char *rep)
+{
+    size_t nlen = strlen(needle), rlen = strlen(rep);
+    size_t count = 0;
+    for (const char *p = s; (p = strstr(p, needle)) != NULL; p += nlen) count++;
+    if (!count) return s;
+    size_t slen = strlen(s);
+    char *out = malloc(slen + count * (rlen > nlen ? rlen - nlen : 0) + 1);
+    if (!out) return s;
+    char *w = out;
+    const char *p = s, *hit;
+    while ((hit = strstr(p, needle)) != NULL) {
+        copy(&w, p, (size_t)(hit - p));
+        copy(&w, rep, rlen);
+        p = hit + nlen;
+    }
+    strcpy(w, p);
+    free(s);
+    return out;
+}
+
+/* Fix HOTD4 USER3/USER4 screen-space reflection shaders (std.dat0 / std.dat1):
+ * 1) Support viewport origin offset in SCREEN_RECT.zw and guard zero division
+ *    so scaled pbuffers, letterboxed desktop viewports, and VR eye FBOs map
+ *    gl_FragCoord.xy cleanly to [0, 1].
+ * 2) Guard normalize(0) on NNDA_USER_UNIFORM_USERMAP4_NORMAL (produces NaN on
+ *    modern GPUs when unset).
+ * 3) Replace Sega's discontinuous sign(u4nxz.z) bump-reflection bias with a
+ *    continuous cross(nnglgFragNormal, u4r) expression (exact same sign & gain
+ *    without cracks where nnglgFragNormal.z crosses 0 on horizontal floors). */
+static char *fix_reflection_shaders(char *s)
+{
+    s = replace_all_str(
+        s,
+        "gl_FragCoord.xy / nngluUserUniform[NNDA_USER_UNIFORM_SCREEN_RECT].xy",
+        "(gl_FragCoord.xy - nngluUserUniform[NNDA_USER_UNIFORM_SCREEN_RECT].zw) / "
+        "max(nngluUserUniform[NNDA_USER_UNIFORM_SCREEN_RECT].xy, vec2(1.0))");
+    s = replace_all_str(
+        s,
+        "normalize (nngluUserUniform[NNDA_USER_UNIFORM_USERMAP4_NORMAL].xyz)",
+        "(dot(nngluUserUniform[NNDA_USER_UNIFORM_USERMAP4_NORMAL].xyz, "
+        "nngluUserUniform[NNDA_USER_UNIFORM_USERMAP4_NORMAL].xyz) > 1e-8 ? "
+        "normalize(nngluUserUniform[NNDA_USER_UNIFORM_USERMAP4_NORMAL].xyz) : gl_Normal)");
+    const char *start = strstr(s, "vec3 u4nxz =");
+    if (start) {
+        static const char end_tok[] = "nnglvTexCoordUser4.xy += vec2 (vbiasx.y * 0.1, vbiasy.x * 0.1 );";
+        const char *end = strstr(start, end_tok);
+        if (end) {
+            end += sizeof end_tok - 1;
+            static const char rep[] =
+                "vec3 u4r = dot(nnglvUser4ReflectVector, nnglvUser4ReflectVector) > 1e-8 "
+                "? normalize(nnglvUser4ReflectVector) : nnglgFragNormal;\n"
+                "\tvec3 u4c = cross(nnglgFragNormal, u4r);\n"
+                "\tnnglvTexCoordUser4.xy += vec2(u4c.y * 0.1, u4c.x * 0.1);";
+            size_t prefix = (size_t)(start - s);
+            size_t suffix = strlen(end);
+            char *out = malloc(prefix + (sizeof rep - 1) + suffix + 1);
+            if (out) {
+                char *w = out;
+                copy(&w, s, prefix);
+                copy(&w, rep, sizeof rep - 1);
+                memcpy(w, end, suffix + 1);
+                free(s);
+                s = out;
+            }
+        }
+    }
+    return s;
+}
+
 /* Match only the DoF pass's raw depth fetch. The legacy call uses
  * shadow2D even with a non-comparison texture on some data sets. */
 static const char *depth_fetch_end(const char *p)
@@ -245,5 +315,5 @@ char *glsl_compat(const char *source)
         if (at && isspace((unsigned char)at[sizeof guard - 1]))
             at[sizeof guard - 2] = '1';
     }
-    return writable_uvs(result);
+    return fix_reflection_shaders(writable_uvs(result));
 }

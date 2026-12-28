@@ -115,13 +115,22 @@ static float    g_proj[32][16];         /* the game's projection stack */
 static int      g_proj_top;
 static float    g_last_persp[16] = { 1.732f, 0, 0, 0, 0, 2.309f, 0, 0, 0, 0, -1, -1, 0, 0, -0.02f, 0 };
                                         /* the game's last perspective (its usual one to start) */
-static float    g_screen_lens[2] = { 1.732f, 2.309f };   /* the screen's lens: the game camera's, as last seen */
+static float    g_screen_lens[2] = { 1.8107f, 1.8107f * 4.0f / 3.0f };   /* fixed physical screen plane driven solely by Screen Distance */
+static float    g_aim_lens[2] = { 1.8107f, 1.8107f * 4.0f / 3.0f };      /* live 3D camera lens for 3D gun ray unprojection */
                                         /* the HUD's screen is sized by the game's usual lens, not
                                          * its current one: menus zoom the camera to 3.7 and back,
                                          * and the 2D shrank and grew with it */
 static int      g_loaded_hud;           /* the projection GL has is the HUD's screen */
 static int      g_hud_nowrite;          /* this 2D draw's depth writes are off, to be put back */
+static int      g_hud_nodepth;          /* this 2D draw's depth test is off (single-layer HUD), to be put back */
 static int      g_hud_offset;           /* this 2D draw is pulled nearer by a polygon offset, to be put back */
+static unsigned g_h4_frame, g_h4_sprites, g_h4_impact;
+static int g_h4_reflect;
+static int g_h4_scissor;
+static GLint h4_saved_min = -1;
+static int h4_restore_alpha, h4_upload_w, h4_upload_h;
+static int h4_realtime(void) { return (g_h4_frame & (H4_HOLD | H4_MOVIE)) == H4_HOLD; }
+static unsigned g_replay_scene_draws;
 static unsigned g_2d_seq;               /* 2D-camera draws so far this frame */
 static unsigned g_3d_draws;             /* 3D draws so far this frame, wherever they went (g_scene_draws leaves out
                                          * the HUD's target - the window, for a game that draws both there) */
@@ -130,13 +139,22 @@ static GLenum   g_active_unit = GL_TEXTURE0;
 static GLuint   g_rect_bound[8];        /* rectangle texture bound to each unit */
 static unsigned g_rect_on;              /* units with GL_TEXTURE_RECTANGLE enabled */
 static unsigned g_texmat_scaled;        /* units whose texture matrix fixed_function_rect() scaled */
-static float    g_screen_dist = 3.0f;   /* the HUD's screen, in game units from the camera */
+static const float g_flash_scale = H4_REFERENCE_METERS / 2.5f;
+static float g_h4_hud_dist = H4_REFERENCE_METERS;
+static int g_border_enabled, g_border_recorded;
+void stereo_set_aim_border(int enabled) { g_border_enabled = enabled; }
+static int h4_playing(unsigned flags)
+{
+    return (flags & (H4_PLAYING | H4_ATTRACT | H4_MOVIE)) == H4_PLAYING;
+}
+static volatile float g_screen_dist = 3.0f;   /* fixed XR reference plane, in game units */
 static GLuint   g_hud_fb, g_hud_fb_next = ~0u; /* where the HUD went, last frame and this one */
 static int      g_scissor_on;           /* the game's scissor test */
 static GLint    g_scissor[4];           /* the game's scissor box, in eye pixels */
 static int      g_clipped;              /* a screen draw is clipped to the screen: undo after it */
 static GLint    g_eye_vp[4];            /* the viewport GL has, in eye pixels */
 static int      g_side;                 /* inside a side pass */
+static int      g_refl_pass;            /* inside a VR stereo reflection pass (1=mirror, 2=copy) */
 static GLint    g_game_scissor[4];      /* the game's scissor box, in its pixels */
 static unsigned g_scene_draws;          /* 3D draws in the world this frame */
 static float    g_lens_seen;            /* the longest lens (projection x scale) drawn with this frame */
@@ -161,7 +179,9 @@ static int is_2d_lens(const float *p)
 {
     static float lens = -1;
     if (lens < 0) { const char *v = getenv("LINDBERGH_STEREO_2D_LENS"); lens = v ? (float)atof(v) : 0; }
-    return lens > 0 && fabsf(p[0] - lens) < 0.002f;
+    /* SDL and the Windows CRT can have different environment snapshots. */
+    float x = lens > 0 ? lens : ((g_h4_frame & H4_FRAME) ? 1.8107f : 0.f);
+    return x > 0 && fabsf(p[0] - x) < 0.002f;
 }
 
 static float zoom_limit(void)
@@ -202,7 +222,97 @@ static GLint    g_menu_vp[4];           /* this frame's first sub-viewport a scr
 
 /* ---- the recording ---- */
 enum { OP_CALL, OP_UNMAP, OP_PTR };
-typedef struct { unsigned char kind; HleId id; HleHandler fn; uint32_t va, n; GLenum target; } Op;
+#define OPF_SKIP_DRAW 1u
+#define OPF_SPRITE 2u
+#define OPF_ROUTE 4u
+#define OPF_BAND 8u
+#define OPF_CARD 16u
+#define OPF_HUD_PLANE 32u
+#define OPF_IMPACT 64u
+/* Identify title draws for filtering while keeping the original screen lens. */
+#define H4_TITLE_PLANE 5
+#define H4_TIME_PLANE 6
+#define OPF_TIME 128u
+#define OPF_CARD_FX 256u
+#define OPF_CARD_CLEAN 512u
+#define OPF_IMPACT_P2 1024u
+#define H4_IMPACT_PLANE_P1 7
+#define H4_IMPACT_PLANE_P2 8
+#define H4_PLAYER_PLANE 9
+#define H4_REFLECT_MIRROR_PROJ 10
+#define H4_REFLECT_COPY_PROJ 11
+#define OPF_PLAYER 2048u
+#define OPF_BORDER 4096u
+#define OPF_REFLECT_MIRROR 8192u
+#define OPF_REFLECT_COPY 16384u
+static int h4_player_hud(unsigned flags, unsigned layer)
+{
+    return h4_playing(flags) && !(flags & H4_BRANCH) &&
+        (layer & OPF_HUD_PLANE) &&
+        !(layer & (OPF_BAND | OPF_CARD | OPF_CARD_CLEAN | OPF_ROUTE | OPF_IMPACT | OPF_CARD_FX));
+}
+typedef struct { int valid; float orig[3], hit[3]; } H4ImpactShot;
+static H4ImpactShot g_h4_shot[2];
+static float g_laser_end[2][3];
+static int g_laser_valid[2];
+static void from_level(const float in[3], float out[3]);
+
+void stereo_set_laser_end(int player, const float end[3], float scale)
+{
+    if ((unsigned)player >= 2) return;
+    g_laser_valid[player] = 0;
+    if (!end || !(scale > 0.f)) return;
+    for (int j=0; j<3; ++j) {
+        g_laser_end[player][j] = end[j] * scale;
+        if (!isfinite(g_laser_end[player][j])) return;
+    }
+    g_laser_valid[player] = 1;
+}
+
+/* Intersect each eye's ray through the displayed laser tip with the far
+ * effect plane. The center follows the dot without resizing the particles. */
+static void h4_anchor_laser(int pl, const float v[16], float hit[3])
+{
+    if (!g_laser_valid[pl]) return;
+    float tip[3], eye[3];
+    from_level(g_laser_end[pl], tip);
+    for (int j=0; j<3; ++j)
+        eye[j] = -(v[4*j]*v[12] + v[4*j+1]*v[13] + v[4*j+2]*v[14]);
+    if (eye[2] - tip[2] <= .001f) return;
+    const float k = (eye[2] - hit[2]) / (eye[2] - tip[2]);
+    for (int j=0; j<2; ++j) hit[j] = eye[j] + k*(tip[j]-eye[j]);
+}
+static unsigned g_replay_flags;
+static H4BonusAnchor g_bonus_anchor[H4_BONUS_MAX+1];
+static unsigned g_bonus_pass, g_bonus_replay, g_bonus_loaded;
+
+void stereo_hotd4_bonus_anchor(const H4BonusAnchor *a)
+{
+    if (a && a->slot && a->slot <= H4_BONUS_MAX && a->depth > .01f &&
+        isfinite(a->depth) && isfinite(a->x) && isfinite(a->y) &&
+        isfinite(a->nx) && isfinite(a->ny) && a->blend >= 0.f && a->blend <= 1.f)
+        g_bonus_anchor[a->slot] = *a;
+}
+
+/* A starburst contains several sheets in front of/behind its pivot. Flattening
+ * AFTER perspective division moves those sheets in different directions near
+ * the screen edges. At arrival use the pivot's W for all of them and put
+ * the pivot on the actual icon. The ordinary HUD projection below supplies
+ * the distance, view, aim lens and margin exactly once for each eye. */
+static void h4_bonus_projection(float out[16], const float p[16], const H4BonusAnchor *a)
+{
+    memcpy(out,p,16*sizeof(float));
+    if (!a->slot || a->blend <= 0.f || p[11] >= 0.f) return;
+    const float k = a->blend, keep = 1.f-k;
+    const float d = a->depth;
+    out[8] *= keep; out[9] *= keep;
+    out[12] = keep*p[12] + k*(d*a->nx - p[0]*a->x - p[4]*a->y);
+    out[13] = keep*p[13] + k*(d*a->ny - p[1]*a->x - p[5]*a->y);
+    out[11] *= keep;
+    out[15] = keep*p[15] + k*d;
+}
+typedef struct { unsigned char kind, bonus; unsigned short flags; HleId id; HleHandler fn; uint32_t va, n; GLenum target; } Op;
+static int      g_rec_op_idx = -1;
 static Op      *g_ops;
 static unsigned g_nops, g_cap;
 static uint32_t g_arena;                /* guest memory for arguments and copies */
@@ -274,6 +384,11 @@ int stereo_hud_is_head_locked(void)
     return g_hud_lock;
 }
 
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+static const float *h4_bound_lens(void);
+static const float *h4_bound_view(void);
+#endif
+
 static void effective_projection(const float *p, int hud, float *out)
 {
     if (!g_on || hud == LG_STEREO_PASS || hud == LG_STEREO_FILL) {
@@ -292,7 +407,93 @@ static void effective_projection(const float *p, int hud, float *out)
         return;
     }
     if (is_perspective(p) && !hud) memcpy(g_last_persp,p,64);
-    const LgStereoProjection eye={g_view[g_eye],hud?hud_view(g_eye):g_view[g_eye],g_tan[g_eye],g_screen_lens,g_screen_dist};
+    if (hud == H4_REFLECT_MIRROR_PROJ || hud == H4_REFLECT_COPY_PROJ) {
+        if (g_flat || g_wide || !is_perspective(p)) { memcpy(out, p, 64); return; }
+        const float n = p[14] / (p[10] - 1.0f), f = p[14] / (p[10] + 1.0f);
+        if (!(n > 0.0f) || !isfinite(n)) { memcpy(out, p, 64); return; }
+        const float *t = g_tan[g_eye];
+        float fr[16], view[16];
+        memcpy(view, g_view[g_eye], 64);
+        float tl = t[0], tr = t[1];
+        if (hud == H4_REFLECT_MIRROR_PROJ) {
+            /* CReflectMgr mirrors pos/target/up across the reflection plane
+             * (det = -1), flipping only camera-space X. Conjugate g_view by
+             * S_x = diag(-1,1,1,1) (det = +1, preserving winding/lighting)
+             * and swap left/right frustum tangents so the shader's (1.0 - u)
+             * lookup aligns each VR eye ray to the exact reflected ray. */
+            view[1] = -view[1]; view[2] = -view[2]; view[3] = -view[3];
+            view[4] = -view[4]; view[8] = -view[8]; view[12] = -view[12];
+            tl = t[1]; tr = t[0];
+        }
+        if (isfinite(f) && f > n)
+            mat_frustum(fr, -tl * n, tr * n, -t[2] * n, t[3] * n, n, f);
+        else {
+            mat_frustum(fr, -tl * n, tr * n, -t[2] * n, t[3] * n, n, 2.0f * n);
+            fr[10] = p[10]; fr[14] = p[14];
+        }
+        mat_mul(out, fr, view);
+        return;
+    }
+    if (hud == H4_IMPACT_PLANE_P1 || hud == H4_IMPACT_PLANE_P2) {
+        int pl = hud == H4_IMPACT_PLANE_P2 ? 1 : 0;
+        if (g_h4_shot[pl].valid) {
+            const float *orig = g_h4_shot[pl].orig;
+            float *hit = g_h4_shot[pl].hit;
+            /* Keep both players at the far plane. Cancel the distance factor
+             * in g_screen_lens for this pass only, matching its 2.5 m framing. */
+            const float depth = 499.f;
+            float k = depth * g_flash_scale / fmaxf(1.f, -orig[2]);
+            float sx = k * p[0] / g_screen_lens[0];
+            float sy = k * p[5] / g_screen_lens[1];
+            hit[0] = orig[0] * sx;
+            hit[1] = orig[1] * sy;
+            hit[2] = -depth;
+            h4_anchor_laser(pl, g_view[g_eye], hit);
+            float reloc[16];
+            mat_identity(reloc);
+            reloc[0] = sx; reloc[5] = sy; reloc[10] = 0.f;
+            reloc[12] = hit[0] - sx * orig[0];
+            reloc[13] = hit[1] - sy * orig[1];
+            reloc[14] = hit[2];
+            const float *t = g_tan[g_eye];
+            float frust[16], ev[16];
+            /* Leave clipping headroom for oblique views of the shot plane. */
+            const float zn = 0.05f, zf = 1000.f;
+            mat_frustum(frust, -t[0] * zn, t[1] * zn, -t[2] * zn, t[3] * zn, zn, zf);
+            mat_mul(ev, frust, g_view[g_eye]);
+            mat_mul(out, ev, reloc);
+            return;
+        }
+        hud = LG_STEREO_WORLD;
+    }
+    float bonus_p[16];
+    if (g_bonus_loaded && (hud == H4_PLAYER_PLANE || hud == LG_STEREO_PANEL)) {
+        h4_bonus_projection(bonus_p,p,&g_bonus_anchor[g_bonus_loaded]);
+        p = bonus_p;
+    }
+    if (hud == H4_PLAYER_PLANE) {
+        const float d = g_h4_hud_dist;
+        const float *base = g_screen_lens, *view = hud_view(g_eye);
+        float ratio = d / g_screen_dist;
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+        /* Use the fixed reference canvas even during HOLD. Only the
+         * firing boundary follows camera zoom. Keep the same view and
+         * physical HUD dimensions at every selected panel distance. */
+        view = h4_bound_view();
+        ratio /= .96f;
+#endif
+        const float lens[2] = {base[0]*ratio, base[1]*ratio};
+        const LgStereoProjection player = {g_view[g_eye],view,g_tan[g_eye],lens,d};
+        lg_stereo_eye_projection(p,LG_STEREO_PANEL,&player,out);
+        return;
+    }
+    /* Fixed cinematic canvas, independent of the scene zoom. */
+    float card_lens[2];
+    int card = hud == H4_TITLE_PLANE || hud == H4_TIME_PLANE;
+    card_lens[0] = g_screen_lens[0] / (hud == H4_TIME_PLANE ? .84f : .70f);
+    card_lens[1] = card_lens[0] * GAME_W / GAME_H;
+    if (card) hud = LG_STEREO_PANEL;
+    const LgStereoProjection eye={g_view[g_eye],hud?hud_view(g_eye):g_view[g_eye],g_tan[g_eye],card ? card_lens : g_screen_lens,g_screen_dist};
     lg_stereo_eye_projection(p,hud,&eye,out);
 }
 
@@ -546,12 +747,18 @@ static void (*g_aim_hook)(void);
 void stereo_set_aim_hook(void (*fn)(void)) { g_aim_hook = fn; }
 
 /* the game's viewport (vp) or scissor box, in the bound target's pixels */
+static float g_side_sx = 1.0f, g_side_sy = 1.0f;
+static float g_refl_sx = 1.0f, g_refl_sy = 1.0f;
 static void apply_rect(int vp)
 {
     const GLint *r = vp ? g_vp : g_game_scissor;
-    float sx = g_side ? 1 : g_cur_k[0], sy = g_side ? 1 : g_cur_k[1];
-    GLint X = (GLint)lroundf(r[0] * sx), Y = (GLint)lroundf(r[1] * sy);
-    GLint W = (GLint)lroundf((r[0] + r[2]) * sx) - X, H = (GLint)lroundf((r[1] + r[3]) * sy) - Y;
+    float sx = g_refl_pass ? g_refl_sx : g_side ? g_side_sx : g_cur_k[0];
+    float sy = g_refl_pass ? g_refl_sy : g_side ? g_side_sy : g_cur_k[1];
+    /* The reflection target holds just the guest viewport, not the
+     * surrounding window. Translate scissor and copy source with it. */
+    GLint ox = g_refl_pass ? g_vp[0] : 0, oy = g_refl_pass ? g_vp[1] : 0;
+    GLint X = (GLint)lroundf((r[0]-ox) * sx), Y = (GLint)lroundf((r[1]-oy) * sy);
+    GLint W = (GLint)lroundf((r[0] - ox + r[2]) * sx) - X, H = (GLint)lroundf((r[1] - oy + r[3]) * sy) - Y;
     if (vp) { glViewport(X, Y, W, H); g_eye_vp[0] = X; g_eye_vp[1] = Y; g_eye_vp[2] = W; g_eye_vp[3] = H; }
     else { glScissor(X, Y, W, H); g_scissor[0] = X; g_scissor[1] = Y; g_scissor[2] = W; g_scissor[3] = H; }
 }
@@ -581,7 +788,7 @@ static void bind_framebuffer(GLenum target, GLuint fb)
     glBindFramebuffer(target, fb ? fb : g_eye_fbo[g_eye]);
     float k[2];
     fb_scale(fb, k);
-    if (!g_side && (k[0] != g_cur_k[0] || k[1] != g_cur_k[1])) {
+    if (!g_side && !g_refl_pass && (k[0] != g_cur_k[0] || k[1] != g_cur_k[1])) {
         g_cur_k[0] = k[0]; g_cur_k[1] = k[1];
         if (g_vp[2] > 0) apply_rect(1);
         if (g_game_scissor[2] > 0) apply_rect(0);
@@ -663,7 +870,7 @@ static unsigned g_nfmt, g_fmtcap;
  * first) does not, and belongs on the screen with the rest of the 2D.
  * Immediate-mode draws are all passes in this game. */
 /* The game-NDC box of a small 2D draw's vertices; 0 if it cannot tell. */
-static int ndc_box(CPU *c, const char *n, float box[4])
+static int draw_box(CPU *c, const char *n, float box[4], const float *project)
 {
     int elements = !strcmp(n, "glDrawElements");
     if (!elements && strcmp(n, "glDrawArrays")) return 0;
@@ -684,21 +891,32 @@ static int ndc_box(CPU *c, const char *n, float box[4])
             v = t == GL_UNSIGNED_SHORT ? ((const uint16_t *)idx)[i] : t == GL_UNSIGNED_INT ? ((const uint32_t *)idx)[i]
                                        : ((const uint8_t *)idx)[i];
         }
-        float p[2];
+        float p[4] = {0,0,0,1};
+        int bytes = project && a->size >= 3 ? 12 : 8;
         if (a->vbo) {
             GLint was = 0;
             glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &was);
             glBindBuffer(GL_ARRAY_BUFFER, a->vbo);
-            glGetBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(a->ptr + v * stride), 8, p);
+            glGetBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(a->ptr + v * stride), bytes, p);
             glBindBuffer(GL_ARRAY_BUFFER, (GLuint)was);
-        } else memcpy(p, GP(a->ptr + v * stride), 8);
+        } else memcpy(p, GP(a->ptr + v * stride), bytes);
         /* to NDC, through the game's own 2D projection (w is 1) */
         float x = m[0] * p[0] + m[4] * p[1] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[13];
+        if (project) {
+            float xy[2];
+            if (!lg_stereo_project_xy(project, p, xy)) return 0;
+            x = xy[0]; y = xy[1];
+        }
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     box[0] = x0; box[1] = y0; box[2] = x1; box[3] = y1;
     return 1;
 }
+static int ndc_box(CPU *c, const char *n, float box[4])
+{
+    return draw_box(c,n,box,NULL);
+}
+
 
 static int covers_viewport(CPU *c, const char *n)
 {
@@ -707,18 +925,98 @@ static int covers_viewport(CPU *c, const char *n)
     return b[0] <= -0.95f && b[2] >= 0.95f && b[1] <= -0.95f && b[3] >= 0.95f;
 }
 
-/* A cinema bar: a band across the whole width along the top or bottom edge,
- * no more than a fifth of the height. In a headset it would float in front
- * of the scene, so outside menus it is not drawn. */
-static int letterbox_bar(CPU *c, const char *n)
+/* Return 1 for a full-width bar and 2 for an edge caption. */
+static int letterbox_bar(CPU *c, const char *n, int captions)
 {
     float b[4];
-    if (g_menu || g_unit0_rect || !ndc_box(c, n, b)) return 0;
-    return b[0] <= -0.98f && b[2] >= 0.98f && b[3] - b[1] <= 0.4f && (b[3] >= 0.98f || b[1] <= -0.98f);
+    if ((g_unit0_rect && (!g_h4_frame || (g_rect_on & 1))) || !ndc_box(c, n, b)) return 0;
+    float height = b[3] - b[1];
+    if (height <= 0 || height > .4f) return 0;
+    if (b[0] <= -.98f && b[2] >= .98f && (b[3] >= .98f || b[1] <= -.98f))
+        return 1;
+    return captions && height <= .24f && (b[1] >= .72f || b[3] <= -.72f) ? 2 : 0;
+}
+
+static const float *h4_shoot_lens(void)
+{
+    return (g_flat || stereo_cqc_active()) ? g_screen_lens : g_aim_lens;
 }
 
 /* The arcade monitor's edge clipped whatever the game drew past it: on the
  * screen in front of the player, the scissor box around that screen does. */
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+#include "xr_overlay.h"
+static const float *h4_bound_lens(void)
+{
+    return stereo_aims_on_hud() ? g_screen_lens : h4_shoot_lens();
+}
+static const float *h4_bound_view(void)
+{
+    return stereo_aims_on_hud() && !stereo_cqc_active() ? hud_view(g_eye) : g_view[g_eye];
+}
+static void h4_aim_vp(float vp[16])
+{
+    const float *t = g_tan[g_eye];
+    float fr[16];
+    mat_frustum(fr,-t[0]*.05f,t[1]*.05f,-t[2]*.05f,t[3]*.05f,.05f,500.f);
+    mat_mul(vp,fr,h4_bound_view());
+}
+static void h4_border_matrix(const float lens[2], float m[16])
+{
+    float vp[16], place[16];
+    h4_aim_vp(vp);
+    mat_identity(place);
+    place[0] = g_screen_dist/lens[0];
+    place[5] = g_screen_dist/lens[1];
+    place[14] = -g_screen_dist;
+    mat_mul(m,vp,place);
+}
+static void h4_draw_border(void)
+{
+    const float *lens = h4_bound_lens();
+    if (!(lens[0] > 0.f && lens[1] > 0.f)) return;
+    float m[16];
+    h4_border_matrix(lens,m);
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_VIEWPORT_BIT);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_VERTEX_PROGRAM_ARB);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    /* The overlay blends against the game's encoded RGB. A logic op
+     * would bypass the inverse blend and copy the white coverage mask. */
+    glDisable(GL_COLOR_LOGIC_OP);
+    glBlendEquation(GL_FUNC_ADD);
+    xo_draw_aim_border(m,lens[1]/lens[0],g_ew,g_eh);
+    glPopAttrib();
+}
+/* Only reject invalid shot draws. A valid flash or spark may extend
+ * past the aim border. The eye viewport still clips it normally. */
+static int h4_impact_masked;
+static int h4_impact_visible(int hud)
+{
+    if (hud != H4_IMPACT_PLANE_P1 && hud != H4_IMPACT_PLANE_P2) return 0;
+    const int pl = hud == H4_IMPACT_PLANE_P2;
+    const H4ImpactShot *shot = &g_h4_shot[pl];
+    const float *hit = shot->hit;
+    if (!shot->valid || !isfinite(hit[0]) || !isfinite(hit[1]) ||
+        !isfinite(hit[2]) || hit[2] >= 0.f) return 0;
+    /* The host has already validated the laser tip. Testing its per-eye
+     * projection at 499 units again can drop one eye near an edge. */
+    if (g_laser_valid[pl]) return 1;
+    const float *lens = h4_bound_lens();
+    return fabsf(hit[0])*lens[0] <= -hit[2] &&
+           fabsf(hit[1])*lens[1] <= -hit[2];
+}
+
+static void h4_mask_invalid_impact(int hud)
+{
+    if (h4_impact_visible(hud)) return;
+    glPushAttrib(GL_SCISSOR_BIT);
+    h4_impact_masked = 1;
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0,0,0,0);
+}
+#endif
+
 static void clip_to_screen(void)
 {
 #ifdef LINDBERGH_GL4ES
@@ -923,9 +1221,10 @@ static int g_flat_shown;
 int stereo_flat_frame(void) { return g_flat_shown; }
 void stereo_screen(float *half_w, float *half_h, float *dist)
 {
-    *half_w = g_screen_dist / g_screen_lens[0];
-    *half_h = g_screen_dist / g_screen_lens[1];
-    *dist = g_screen_dist;
+    const float d = g_screen_dist > 0.1f ? g_screen_dist : 3.0f;
+    *half_w = 3.0f / 1.8107f;
+    *half_h = 3.0f / (1.8107f * (float)GAME_W / (float)GAME_H);
+    *dist = d;
 }
 
 static int live_only(const char *n);
@@ -1181,6 +1480,20 @@ static int is_hud_target(void)
 #define SIDE_H 1024
 
 static GLuint   g_side_fbo, g_side_tex[2];
+#define MAX_COPY_SCALED 64
+static struct { GLuint tex; float kx, ky; } g_copy_scaled[MAX_COPY_SCALED];
+static unsigned g_ncopy_scaled;
+static int copy_scaled_find(GLuint tex)
+{
+    for (unsigned i = 0; i < g_ncopy_scaled; i++)
+        if (g_copy_scaled[i].tex == tex) return (int)i;
+    return -1;
+}
+static void copy_scaled_forget(GLuint tex)
+{
+    int i = copy_scaled_find(tex);
+    if (i >= 0) g_copy_scaled[i] = g_copy_scaled[--g_ncopy_scaled];
+}
 
 void stereo_pbuffer_made(void) { g_pbuffers = 1; }
 
@@ -1188,11 +1501,15 @@ static void side_pass(int on)
 {
     if (on == g_side) return;
     if (on && !g_side_fbo) {
+        g_side_sx = g_sx > 1.0f ? fminf(g_sx, 4096.0f / (float)SIDE_W) : 1.0f;
+        g_side_sy = g_sy > 1.0f ? fminf(g_sy, 4096.0f / (float)SIDE_H) : 1.0f;
+        int sw = (int)lroundf((float)SIDE_W * g_side_sx);
+        int sh = (int)lroundf((float)SIDE_H * g_side_sy);
         glGenTextures(2, g_side_tex);
         glBindTexture(GL_TEXTURE_RECTANGLE_ARB, g_side_tex[0]);
-        glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA, SIDE_W, SIDE_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA, sw, sh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
         glBindTexture(GL_TEXTURE_RECTANGLE_ARB, g_side_tex[1]);
-        glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_DEPTH_COMPONENT, SIDE_W, SIDE_H, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+        glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_DEPTH_COMPONENT, sw, sh, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
         glBindTexture(GL_TEXTURE_RECTANGLE_ARB, g_unit0_rect);
         glGenFramebuffers(1, &g_side_fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, g_side_fbo);
@@ -1200,13 +1517,13 @@ static void side_pass(int on)
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_RECTANGLE_ARB, g_side_tex[1], 0);
         GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (g_nfbs < MAX_FBS) { g_fbs[g_nfbs].fb = g_side_fbo; g_fbs[g_nfbs++].offscreen = 1; }
-        fprintf(stderr, "[stereo] frame %u: side passes into the pbuffer drawn apart%s\n", g_frame,
-                st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
+        fprintf(stderr, "[stereo] frame %u: side passes into %dx%d (scale %.2fx%.2f)%s\n", g_frame,
+                sw, sh, g_side_sx, g_side_sy, st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
     }
     g_side = on;
     bind_framebuffer(GL_FRAMEBUFFER, on ? g_side_fbo : 0);
     /* the viewport and scissor box in the new target's pixels */
-    float sx = on ? 1 : g_sx, sy = on ? 1 : g_sy;
+    float sx = on ? g_side_sx : g_sx, sy = on ? g_side_sy : g_sy;
     GLint X = (GLint)lroundf(g_vp[0] * sx), Y = (GLint)lroundf(g_vp[1] * sy);
     g_eye_vp[0] = X; g_eye_vp[1] = Y;
     g_eye_vp[2] = (GLint)lroundf((g_vp[0] + g_vp[2]) * sx) - X; g_eye_vp[3] = (GLint)lroundf((g_vp[1] + g_vp[3]) * sy) - Y;
@@ -1216,6 +1533,154 @@ static void side_pass(int on)
     g_scissor[0] = X; g_scissor[1] = Y;
     g_scissor[2] = (GLint)lroundf((s[0] + s[2]) * sx) - X; g_scissor[3] = (GLint)lroundf((s[1] + s[3]) * sy) - Y;
     glScissor(g_scissor[0], g_scissor[1], g_scissor[2], g_scissor[3]);
+}
+
+/* ---- dedicated VR stereo reflection FBO & per-eye texture pair ---- */
+static GLuint g_refl_fbo, g_refl_tex, g_refl_depth;
+static int g_refl_w, g_refl_h;
+/* Guest viewport that actually populated this reflection target. HOTD4
+ * restores the main viewport BEFORE copying the low-resolution pass. */
+static GLint g_refl_rect[4];
+#define MAX_REFL_TEX 32
+static struct { GLuint game_tex, eye1_tex; int w, h, floor_mirror; } g_refl_pair[MAX_REFL_TEX];
+static unsigned g_n_refl_pair;
+static unsigned g_eye1_rebound_mask;
+static GLuint g_eye1_rebound_orig[8];
+
+static int refl_pair_find(GLuint game_tex)
+{
+    for (unsigned i = 0; i < g_n_refl_pair; i++)
+        if (g_refl_pair[i].game_tex == game_tex) return (int)i;
+    return -1;
+}
+
+static int refl_pair_find_eye1(GLuint eye1_tex)
+{
+    for (unsigned i = 0; i < g_n_refl_pair; i++)
+        if (g_refl_pair[i].eye1_tex == eye1_tex) return (int)i;
+    return -1;
+}
+
+static GLuint refl_pair_eye1(GLuint game_tex)
+{
+    int i = refl_pair_find(game_tex);
+    return i >= 0 ? g_refl_pair[i].eye1_tex : 0;
+}
+
+static void refl_pair_forget(GLuint game_tex)
+{
+    int i = refl_pair_find(game_tex);
+    if (i < 0) return;
+    if (g_refl_pair[i].eye1_tex) glDeleteTextures(1, &g_refl_pair[i].eye1_tex);
+    g_refl_pair[i] = g_refl_pair[--g_n_refl_pair];
+}
+
+static void refl_pair_ensure(GLuint game_tex, int rw, int rh)
+{
+    if (!game_tex || rw <= 0 || rh <= 0) return;
+    int i = refl_pair_find(game_tex);
+    if (i >= 0 && g_refl_pair[i].w == rw && g_refl_pair[i].h == rh && g_refl_pair[i].eye1_tex)
+        return;
+    GLint prev = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    if (i < 0) {
+        if (g_n_refl_pair >= MAX_REFL_TEX) return;
+        i = (int)g_n_refl_pair++;
+        g_refl_pair[i].game_tex = game_tex;
+        g_refl_pair[i].eye1_tex = 0;
+    }
+    if (!g_refl_pair[i].eye1_tex) glGenTextures(1, &g_refl_pair[i].eye1_tex);
+    GLuint pair[2] = { game_tex, g_refl_pair[i].eye1_tex };
+    for (int p = 0; p < 2; p++) {
+        glBindTexture(GL_TEXTURE_2D, pair[p]);
+        /* Only level zero is copied. A material can reselect a mipmapped
+         * min filter later, making the resized eye texture incomplete. */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, rw, rh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+    screen_copy_forget(game_tex);
+    copy_scaled_forget(game_tex);
+    g_refl_pair[i].w = rw;
+    g_refl_pair[i].h = rh;
+    fprintf(stderr, "[stereo] reflection texture %u stereo pair (%u) -> %dx%d\n",
+            game_tex, g_refl_pair[i].eye1_tex, rw, rh);
+}
+
+static void refl_pass(int mode)
+{
+    if (mode == g_refl_pass) {
+        if (mode && g_vp[2] > 0 && g_vp[3] > 0) {
+            float sx = (float)g_refl_w / (float)g_vp[2];
+            float sy = (float)g_refl_h / (float)g_vp[3];
+            if (fabsf(sx - g_refl_sx) > 1e-4f || fabsf(sy - g_refl_sy) > 1e-4f) {
+                g_refl_sx = sx; g_refl_sy = sy;
+                apply_rect(1);
+                if (g_game_scissor[2] > 0) apply_rect(0);
+            }
+        }
+        return;
+    }
+    if (mode) {
+        if (g_side) side_pass(0);
+        if (!g_refl_fbo) {
+            int rw = g_ew / 2, rh = g_eh / 2;
+            if (rw < 512 && rh < 512 && g_ew > 0 && g_eh > 0) {
+                float up = fmaxf(512.0f / (float)(rw > 0 ? rw : 1), 512.0f / (float)(rh > 0 ? rh : 1));
+                rw = (int)lroundf((float)rw * up);
+                rh = (int)lroundf((float)rh * up);
+            }
+            if (rw > 1536 || rh > 1536) {
+                float dn = fminf(1536.0f / (float)rw, 1536.0f / (float)rh);
+                rw = (int)lroundf((float)rw * dn);
+                rh = (int)lroundf((float)rh * dn);
+            }
+            if (rw < 256) rw = 512;
+            if (rh < 256) rh = 512;
+            g_refl_w = rw; g_refl_h = rh;
+            GLint prev_tex = 0, prev_rb = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
+            glGetIntegerv(GL_RENDERBUFFER_BINDING, &prev_rb);
+            glGenTextures(1, &g_refl_tex);
+            glBindTexture(GL_TEXTURE_2D, g_refl_tex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, rw, rh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
+            glGenRenderbuffers(1, &g_refl_depth);
+            glBindRenderbuffer(GL_RENDERBUFFER, g_refl_depth);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, rw, rh);
+            glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prev_rb);
+            glGenFramebuffers(1, &g_refl_fbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, g_refl_fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_refl_tex, 0);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_refl_depth);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, g_refl_depth);
+            GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            if (g_nfbs < MAX_FBS) { g_fbs[g_nfbs].fb = g_refl_fbo; g_fbs[g_nfbs++].offscreen = 1; }
+            fprintf(stderr, "[stereo] frame %u: VR stereo reflection FBO %dx%d (eye %dx%d)%s\n",
+                    g_frame, rw, rh, g_ew, g_eh, st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
+        }
+        g_refl_sx = (g_vp[2] > 0) ? ((float)g_refl_w / (float)g_vp[2]) : 1.0f;
+        g_refl_sy = (g_vp[3] > 0) ? ((float)g_refl_h / (float)g_vp[3]) : 1.0f;
+        memcpy(g_refl_rect, g_vp, sizeof g_refl_rect);
+        g_refl_pass = mode;
+        bind_framebuffer(GL_FRAMEBUFFER, g_refl_fbo);
+        apply_rect(1);
+        if (g_game_scissor[2] > 0) apply_rect(0);
+        g_proj_dirty = 1;
+        return;
+    }
+    g_refl_pass = 0;
+    bind_framebuffer(GL_FRAMEBUFFER, 0);
+    apply_rect(1);
+    if (g_game_scissor[2] > 0) apply_rect(0);
+    g_proj_dirty = 1;
 }
 
 static int copy_from_eyes(CPU *c, int k)
@@ -1245,26 +1710,125 @@ static int copy_from_eyes(CPU *c, int k)
     }
     return 1;
 #else
-    if(!g_pbuffers || (g_game_fb && !g_side) || A32(0)!=GL_TEXTURE_2D)return 0;
+    if(!g_pbuffers || (g_game_fb && !g_side && !g_refl_pass) || A32(0)!=GL_TEXTURE_2D)return 0;
     GLint tex=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);
     int level=AI32(1),xo=0,yo=0;
     int w=k==K_COPYTEX?AI32(5):AI32(6),h=k==K_COPYTEX?AI32(6):AI32(7);
     int x=k==K_COPYTEX?AI32(3):AI32(4),y=k==K_COPYTEX?AI32(4):AI32(5);
     if(!tex || w<=0 || h<=0)return 0;
+    if (g_refl_pass) {
+        if (k == K_COPYTEX) {
+            GLenum fmt = A32(2);
+            if (fmt == GL_DEPTH_COMPONENT || fmt == GL_DEPTH_COMPONENT16 ||
+                fmt == GL_DEPTH_COMPONENT24 || fmt == GL_DEPTH_COMPONENT32) return 0;
+        } else {
+            xo = AI32(2); yo = AI32(3);
+        }
+        if (level != 0) return 1;
+        GLuint dst_tex = (GLuint)tex;
+        if (g_eye == 0) {
+            refl_pair_ensure(dst_tex, g_refl_w, g_refl_h);
+            int pair = refl_pair_find(dst_tex);
+            if (pair >= 0)
+                g_refl_pair[pair].floor_mirror = g_refl_pass == 1 && w == 80 && h == 60;
+        } else if (refl_pair_find_eye1(dst_tex) < 0) {
+            GLuint e1 = refl_pair_eye1(dst_tex);
+            if (e1) dst_tex = e1;
+        }
+        static GLuint refl_copy_fbo;
+        GLint read = 0, draw = 0;
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+        GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+        if (!refl_copy_fbo) glGenFramebuffers(1, &refl_copy_fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, refl_copy_fbo);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst_tex, 0);
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
+        int ok = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (ok) {
+            /* Both the FBO and the two sample textures cover the same
+             * pass. Scale partial copies in that space, even if glViewport
+             * has already switched back to the window for the next pass. */
+            float sx = g_refl_rect[2] > 0 ? (float)g_refl_w / g_refl_rect[2] : g_refl_sx;
+            float sy = g_refl_rect[3] > 0 ? (float)g_refl_h / g_refl_rect[3] : g_refl_sy;
+            x -= g_refl_rect[0]; y -= g_refl_rect[1];
+            GLint sx0 = (GLint)lroundf((float)x * sx), sy0 = (GLint)lroundf((float)y * sy);
+            GLint sx1 = (GLint)lroundf((float)(x + w) * sx), sy1 = (GLint)lroundf((float)(y + h) * sy);
+            GLint dx0 = (GLint)lroundf((float)xo * sx), dy0 = (GLint)lroundf((float)yo * sy);
+            GLint dx1 = (GLint)lroundf((float)(xo + w) * sx), dy1 = (GLint)lroundf((float)(yo + h) * sy);
+            if (sx0 < 0) sx0 = 0; if (sy0 < 0) sy0 = 0;
+            if (sx1 > g_refl_w) sx1 = g_refl_w; if (sy1 > g_refl_h) sy1 = g_refl_h;
+            if (dx0 < 0) dx0 = 0; if (dy0 < 0) dy0 = 0;
+            if (dx1 > g_refl_w) dx1 = g_refl_w; if (dy1 > g_refl_h) dy1 = g_refl_h;
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, g_refl_fbo);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+            glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB);
+            if (sx1 > sx0 && sy1 > sy0 && dx1 > dx0 && dy1 > dy0)
+                glBlitFramebuffer(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            if (scissor) glEnable(GL_SCISSOR_TEST);
+            if (srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+        }
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)read);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)draw);
+        return ok ? 1 : 0;
+    }
+    float dkx = 1.0f, dky = 1.0f;
     if(k==K_COPYTEX){GLenum fmt=A32(2);
         if(fmt==GL_DEPTH_COMPONENT || fmt==GL_DEPTH_COMPONENT16 || fmt==GL_DEPTH_COMPONENT24 || fmt==GL_DEPTH_COMPONENT32)return 0;
-        glTexImage2D(GL_TEXTURE_2D,level,fmt,w,h,0,fmt==GL_RGB || fmt==GL_RGB8 || fmt==3?GL_RGB:GL_RGBA,GL_UNSIGNED_BYTE,NULL);
-    }else{xo=AI32(2);yo=AI32(3);}
+        if (level == 0 && (g_sx > 1.01f || g_sy > 1.01f)) {
+            dkx = g_sx > 1.0f ? fminf(g_sx, 4096.0f / (float)w) : 1.0f;
+            dky = g_sy > 1.0f ? fminf(g_sy, 4096.0f / (float)h) : 1.0f;
+        }
+        int nw = (int)lroundf((float)w * dkx), nh = (int)lroundf((float)h * dky);
+        glTexImage2D(GL_TEXTURE_2D,level,fmt,nw,nh,0,fmt==GL_RGB || fmt==GL_RGB8 || fmt==3?GL_RGB:GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+        copy_scaled_forget((GLuint)tex);
+        if (level == 0 && (dkx > 1.01f || dky > 1.01f) && g_ncopy_scaled < MAX_COPY_SCALED) {
+            g_copy_scaled[g_ncopy_scaled].tex = (GLuint)tex;
+            g_copy_scaled[g_ncopy_scaled].kx = dkx;
+            g_copy_scaled[g_ncopy_scaled].ky = dky;
+            g_ncopy_scaled++;
+        }
+    }else{
+        xo=AI32(2);yo=AI32(3);
+        if (level == 0) {
+            int cs = copy_scaled_find((GLuint)tex);
+            if (cs >= 0) {
+                dkx = g_copy_scaled[cs].kx;
+                dky = g_copy_scaled[cs].ky;
+            } else if ((g_sx > 1.01f || g_sy > 1.01f) && g_ncopy_scaled < MAX_COPY_SCALED) {
+                GLint tw = 0, th = 0, ifmt = 0;
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
+                if (tw > 0 && th > 0 && ifmt != GL_DEPTH_COMPONENT && ifmt != GL_DEPTH_COMPONENT16 &&
+                    ifmt != GL_DEPTH_COMPONENT24 && ifmt != GL_DEPTH_COMPONENT32) {
+                    dkx = g_sx > 1.0f ? fminf(g_sx, 4096.0f / (float)tw) : 1.0f;
+                    dky = g_sy > 1.0f ? fminf(g_sy, 4096.0f / (float)th) : 1.0f;
+                    int nw = (int)lroundf((float)tw * dkx), nh = (int)lroundf((float)th * dky);
+                    GLenum fmt = (ifmt == GL_RGB || ifmt == GL_RGB8 || ifmt == 3) ? GL_RGB : GL_RGBA;
+                    glTexImage2D(GL_TEXTURE_2D, 0, ifmt ? ifmt : GL_RGBA, nw, nh, 0, fmt, GL_UNSIGNED_BYTE, NULL);
+                    g_copy_scaled[g_ncopy_scaled].tex = (GLuint)tex;
+                    g_copy_scaled[g_ncopy_scaled].kx = dkx;
+                    g_copy_scaled[g_ncopy_scaled].ky = dky;
+                    g_ncopy_scaled++;
+                    fprintf(stderr, "[stereo] copy texture %d upscaled: %dx%d -> %dx%d (VR eye scale)\n", tex, tw, th, nw, nh);
+                }
+            }
+        }
+    }
     static GLuint copy_fbo;GLint read,draw;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
     GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST),srgb=glIsEnabled(GL_FRAMEBUFFER_SRGB);
     if(!copy_fbo)glGenFramebuffers(1,&copy_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,copy_fbo);glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,(GLuint)tex,level);
     glDrawBuffer(GL_COLOR_ATTACHMENT0);int ok=glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
     if(ok){
-        float sx=g_side?1:g_sx,sy=g_side?1:g_sy;
+        float sx=g_side?g_side_sx:g_sx,sy=g_side?g_side_sy:g_sy;
         glBindFramebuffer(GL_READ_FRAMEBUFFER,g_side?g_side_fbo:g_eye_fbo[g_eye]);glReadBuffer(GL_COLOR_ATTACHMENT0);
         glDisable(GL_SCISSOR_TEST);glDisable(GL_FRAMEBUFFER_SRGB);
-        glBlitFramebuffer((GLint)lroundf(x*sx),(GLint)lroundf(y*sy),(GLint)lroundf((x+w)*sx),(GLint)lroundf((y+h)*sy),xo,yo,xo+w,yo+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+        glBlitFramebuffer((GLint)lroundf(x*sx),(GLint)lroundf(y*sy),(GLint)lroundf((x+w)*sx),(GLint)lroundf((y+h)*sy),
+                          (GLint)lroundf(xo*dkx),(GLint)lroundf(yo*dky),(GLint)lroundf((xo+w)*dkx),(GLint)lroundf((yo+h)*dky),
+                          GL_COLOR_BUFFER_BIT,GL_LINEAR);
         if(scissor)glEnable(GL_SCISSOR_TEST);if(srgb)glEnable(GL_FRAMEBUFFER_SRGB);
     }
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
@@ -1281,6 +1845,7 @@ static int copy_from_eyes(CPU *c, int k)
 /* glXMakeCurrent: the window (or a pbuffer standing in for it) is the eyes */
 void stereo_bind_window(void)
 {
+    if (g_refl_pass) refl_pass(0);
     if (g_side) side_pass(0);
     else bind_framebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -1302,8 +1867,45 @@ static int   g_n_aim_box[2];
 static int   g_mv_ident = 1, g_mv_ident_stack[32], g_mv_ident_top;
 static int   g_imm, g_imm_n;                    /* inside a glBegin we measure; its vertices */
 static float g_imm_box[4];
-static GLuint g_view_tex[16];                   /* textures the game copies its rendering into */
+static GLuint g_view_tex[64];                   /* textures the game copies its rendering into */
 static int   g_n_view_tex;
+static unsigned g_view_recycle;
+static int is_view_texture(GLuint tex)
+{
+    for (int i=0; i<g_n_view_tex; ++i) if (g_view_tex[i]==tex) return 1;
+    return 0;
+}
+
+/* A route preview may use the very same capture as its backdrop.
+ * Measure it in the original camera, independent of the headset pose.
+ * Keep the 60% upper limit used by the route hit boxes below. */
+static int h4_backdrop(float x0, float y0, float x1, float y1)
+{
+    return x0 <= -.80f && x1 >= .80f && y0 <= -.45f && y1 >= .45f &&
+           (x1 - x0) * (y1 - y0) > 2.40f;
+}
+static void h4_copy_projection(float m[16])
+{
+    if (g_mv_ident) memcpy(m, g_proj[g_proj_top], 16*sizeof(float));
+    else {
+        float mv[16];
+        glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+        mat_mul(m, g_proj[g_proj_top], mv);
+    }
+}
+static float g_imm_proj[16];
+static int h4_card_visible, h4_card_visible_prev;
+int stereo_h4_card_visible(void) { return h4_card_visible || h4_card_visible_prev; }
+static int h4_pending_copy = -1;
+
+static void h4_forget_view(GLuint id)
+{
+    if (!id) return;
+    for (int i=0; i<g_n_view_tex; i++) if (g_view_tex[i]==id) {
+        g_view_tex[i]=g_view_tex[--g_n_view_tex];
+        break;
+    }
+}
 
 static void aim_box_track(CPU *c, int k)
 {
@@ -1324,20 +1926,33 @@ static void aim_box_track(CPU *c, int k)
           fprintf(stderr, "[copy] frame %u: %s fb %u into texture %d (unit0 has %u), %dx%d\n", g_frame, k == K_COPYTEX ? "whole" : "part",
                   (unsigned)g_game_fb, bt, g_tex2d_bound, k == K_COPYTEX ? AI32(5) : AI32(6), k == K_COPYTEX ? AI32(6) : AI32(7)); }
     if (k == K_COPYTEXSUB || k == K_COPYTEX) {         /* a texture the game renders into: a view */
+        if (g_refl_pass) return;
         /* the game's own name for it, as the draws bind it: in the headset GL
          * may have a larger stand-in of a render target bound instead */
         GLint t = 0;
         if (g_active_unit == GL_TEXTURE0) t = (GLint)g_tex2d_bound;
         else glGetIntegerv(GL_TEXTURE_BINDING_2D, &t);
-        int known = 0;
-        for (int i = 0; i < g_n_view_tex; i++) known |= g_view_tex[i] == (GLuint)t;
-        if (t && !known && g_n_view_tex < 16) g_view_tex[g_n_view_tex++] = (GLuint)t;
+        if (t && !is_view_texture((GLuint)t)) {
+            /* Track up to 64 copy targets and recycle round-robin whenever full. */
+            if (g_n_view_tex < 64) g_view_tex[g_n_view_tex++] = (GLuint)t;
+            else g_view_tex[g_view_recycle++ % 64] = (GLuint)t;
+        }
         return;
     }
     if (k == K_BEGIN) {
-        int view = 0;
-        for (int i = 0; i < g_n_view_tex; i++) view |= g_view_tex[i] == g_tex2d_bound;
-        g_imm = view && !g_skip_begin && g_mv_ident && g_tex2d_on;
+        int measure = (g_h4_frame & H4_BRANCH) || h4_card_visible;
+        int view = is_view_texture(g_tex2d_bound) || (measure && screen_copy(g_tex2d_bound));
+        int shader_tex = 0;
+        if (!g_tex2d_on && measure && view && !g_skip_begin) {
+            if (arb_bound_fp()) shader_tex = 1;
+            else {
+                GLint prog = 0;
+                glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+                shader_tex = (prog != 0);
+            }
+        }
+        g_imm = view && !g_skip_begin && (g_mv_ident || measure) && (g_tex2d_on || shader_tex);
+        if (g_imm) h4_copy_projection(g_imm_proj);
         { static int dbg = -1; if (dbg < 0) dbg = getenv("LINDBERGH_AIM_BOX_DEBUG") != NULL;
           if (dbg && g_n_view_tex) fprintf(stderr, "[aimbox?] frame %u begin %#x: tex %u view %d ident %d tex2d %d skip %d persp %d (%d view textures)\n",
                                    g_frame, A32(0), g_tex2d_bound, view, g_mv_ident, g_tex2d_on, g_skip_begin,
@@ -1348,9 +1963,9 @@ static void aim_box_track(CPU *c, int k)
         const char *n = hle_name(g_cur_id);
         float x = n[9] == 'i' ? (float)AI32(0) : argf(c, 0), y = n[9] == 'i' ? (float)AI32(1) : argf(c, 1);
         float z = n[8] == '3' ? argf(c, 2) : 0;
-        const float *m = g_proj[g_proj_top];
+        const float *m = g_imm_proj;
         const float vertex[4] = { x, y, z, 1 };float xy[2];
-        if (!lg_stereo_project_xy(m, vertex, xy)) { g_imm = 0; return; }
+        if (!lg_stereo_project_xy(m, vertex, xy)) { g_imm = g_imm_n = 0; return; }
         float gx = GAME_W * 0.5f * (1 + xy[0]), gy = GAME_H * 0.5f * (1 - xy[1]);
         g_imm_z += z;
         if (gx < g_imm_box[0]) g_imm_box[0] = gx; if (gy < g_imm_box[1]) g_imm_box[1] = gy;
@@ -1366,7 +1981,7 @@ static void aim_box_track(CPU *c, int k)
             memcpy(g_aim_box[1][i], g_imm_box, sizeof g_imm_box);
             /* where it hangs: on the screen for a flat projection, else at its
              * own depth in front of the game camera (the modelview is identity) */
-            g_aim_dist[1][i] = is_perspective(g_proj[g_proj_top]) && !is_2d_lens(g_proj[g_proj_top]) ? -g_imm_z / (float)g_imm_n : g_screen_dist;
+            g_aim_dist[1][i] = !(g_h4_frame & H4_BRANCH) && is_perspective(g_proj[g_proj_top]) && !is_2d_lens(g_proj[g_proj_top]) ? -g_imm_z / (float)g_imm_n : g_screen_dist;
         }
     }
 }
@@ -1460,6 +2075,141 @@ static void fill_track(CPU *c, int k)
     }
 }
 
+/* HOTD4 Rev A time cards, chapter titles, and standalone black-screen cards.
+ * Match the base DDS before any texture replacement.
+ * kind: 1 = chapter title (70% plane), 2 = time card (84% plane),
+ *       3 = standalone black-screen card (native scale, blur suppressed). */
+static GLuint h4_cards[64];
+static unsigned char h4_card_kind[64];
+static int h4_card_index(GLuint id)
+{
+    if (id) for (int i=0;i<64;i++) if (h4_cards[i]==id) return i;
+    return -1;
+}
+static void h4_forget_card(GLuint id)
+{
+    int i=h4_card_index(id);
+    if (i>=0) { h4_cards[i]=0; h4_card_kind[i]=0; }
+}
+static int h4_card_pixels(int w,int h,const unsigned char *src)
+{
+    if (!src) return 0;
+    if (!((w==256 && h==256) || (w==512 && (h==128 || h==512)) ||
+          (w==1024 && (h==256 || h==352)))) return 0;
+    uint64_t hash=UINT64_C(14695981039346656037);
+    for(int j=0;j<w*h;j++) hash=(hash^src[j])*UINT64_C(1099511628211);
+    switch(hash) {
+    /* Chapter titles (70% plane) */
+    case UINT64_C(0x2a315260d2bcbe90):
+    case UINT64_C(0xda67678c9a0c6330):
+    case UINT64_C(0x2b488517db211427):
+    case UINT64_C(0x54dffc6ab8356574):
+    case UINT64_C(0x2e0b4a4b89e41ceb):
+    case UINT64_C(0x7429b81b2514bea0):
+    case UINT64_C(0x20f0d7fa3bee0b90):
+        return 1;
+    /* Intro / transition time cards (84% plane) */
+    case UINT64_C(0x01f0aea8ae0c6e6a):
+    case UINT64_C(0xab9db6c3cef6d43e):
+    case UINT64_C(0xc3cca349d26d7825):
+        return 2;
+    /* Standalone black-screen date/ending/flashback cards (native scale, blur suppressed) */
+    case UINT64_C(0x4d58756da27f56e3):
+    case UINT64_C(0x0776737b8fd33c86):
+    case UINT64_C(0xd778fe7345318670):
+    case UINT64_C(0x69590d94ac73b6e5):
+    case UINT64_C(0xcf8451da54729ffa):
+    case UINT64_C(0x04febb8b1a1fa873):
+    case UINT64_C(0x942c82493ef70d86):
+    case UINT64_C(0x00500cfcd8bbbe21):
+    case UINT64_C(0x3449cfc35f048577):
+    case UINT64_C(0x871029a0cb5fa444):
+    case UINT64_C(0xa7d9b1033e9ac361):
+    case UINT64_C(0xd33c8db0917e5238):
+    case UINT64_C(0x18a4cf085725b3d2):
+    case UINT64_C(0xbe8268806294f583):
+    case UINT64_C(0x15370c848cc64318):
+    case UINT64_C(0xbf7137191a1ff511):
+        return 3;
+    default: return 0;
+    }
+}
+static void h4_track_card(CPU *c,int compressed)
+{
+    if (A32(0)!=GL_TEXTURE_2D || AI32(1)!=0) return;
+    GLint tex=0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);
+    if (!tex) return;
+    h4_forget_card((GLuint)tex);
+    if (!compressed || A32(2)!=0x83f3 || gl_bound_buffer(GL_PIXEL_UNPACK_BUFFER)) return;
+    int w=AI32(3), h=AI32(4);
+    if ((int64_t)w*h!=AI32(6)) return;
+    int kind=h4_card_pixels(w,h,APTR(7));
+    if (!kind) return;
+    for (int i=0;i<64;i++) if (!h4_cards[i]) {
+        h4_cards[i]=(GLuint)tex;
+        h4_card_kind[i]=(unsigned char)kind;
+        h4_upload_w=w; h4_upload_h=h;
+        break;
+    }
+}
+
+/* Sharpen glyph coverage once per recognised DDS upload. Keep colour,
+ * UVs, dimensions and the outer soft glow of the original artwork. */
+static void h4_edges(unsigned char *rgba, unsigned char *alpha, int w, int h)
+{
+    for (int i=0;i<w*h;i++) alpha[i]=rgba[4*i+3];
+    for (int y=1;y<h-1;y++) for (int x=1;x<w-1;x++) {
+        int i=y*w+x, a=alpha[i];
+        int delta=4*a-alpha[i-1]-alpha[i+1]-alpha[i-w]-alpha[i+w];
+        if (a<18 || a==255 || abs(delta)<12) continue;
+        int v=a+delta/4;
+        rgba[4*i+3]=(unsigned char)(v<0?0:v>255?255:v);
+    }
+}
+static void h4_sharpen_upload(int w,int h)
+{
+#ifdef _WIN64
+    if (gl_bound_buffer(GL_PIXEL_PACK_BUFFER) || gl_bound_buffer(GL_PIXEL_UNPACK_BUFFER)) return;
+    GLint tw=0,th=0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&tw);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&th);
+    /* HD replacements (tw > w || th > h) are already razor-sharp RGBA8;
+     * skip alpha unsharp sharpening on them to avoid stroke halos. */
+    if (tw!=w || th!=h || tw>4096 || th>4096) return;
+    w=tw; h=th;
+    unsigned char *pixels=calloc((size_t)w*h,5);
+    if (!pixels) return;
+    glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
+    glPixelStorei(GL_PACK_ROW_LENGTH,0); glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
+    glPixelStorei(GL_PACK_SKIP_ROWS,0); glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
+    glPixelStorei(GL_PACK_SKIP_PIXELS,0); glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
+    glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    h4_edges(pixels,pixels+4*w*h,w,h);
+    /* Avoid a second lossy DXT encode of the sharpened glyphs. */
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    glPopClientAttrib();
+    free(pixels);
+#endif
+}
+
+/* The native title filter can replace the scene or add a glow to it.
+ * Keep the lettering at full resolution and scale only this composite.
+ * Push/pop also preserves the game's blend colour and alpha factors. */
+static int h4_card_fx_active;
+static void h4_card_fx_begin(void)
+{
+    /* Blur and glare kernel steps are already matched to Desktop 1360x768
+     * proportions in host.c (CPEffectMgr/CGlareMgr::CalcCommonParam), so let
+     * the native composite render continuously on intro and chapter cards
+     * without suppressing or snapping off when h4_card_visible toggles. */
+}
+
+static void h4_card_fx_end(void)
+{
+    (void)h4_card_fx_active;
+}
+
 static int transform_call(CPU *c, HleId id, const char *n)
 {
     int k = cls(id)->kind;
@@ -1470,10 +2220,28 @@ static int transform_call(CPU *c, HleId id, const char *n)
         if (k == K_END) g_skip_begin = 0;
         return 1;
     }
+    if (!g_replaying && !g_wide && !g_mv) {
+        if (k==K_TEXIMAGE) h4_track_card(c,0);
+        else if (k==K_OTHER && n[0]=='g' && n[1]=='l' && n[2]=='C' &&
+                 (!strcmp(n,"glCompressedTexImage2D") || !strcmp(n,"glCompressedTexImage2DARB")))
+            h4_track_card(c,1);
+        else if (k==K_DELETETEX) {
+            const GLuint *names=APTR(1);
+            for (int i=0;names && i<AI32(0) && i<65536;i++) h4_forget_card(names[i]);
+        }
+    }
     if (k == K_OTHER) return 0;
+    int rmode = g_replaying
+        ? ((g_replay_flags & OPF_REFLECT_MIRROR) ? 1 : (g_replay_flags & OPF_REFLECT_COPY) ? 2 : 0)
+        : g_h4_reflect;
+    if (!g_replaying && rmode && g_on && !g_wide && !g_mv &&
+        (k == K_CLEAR || k == K_VIEWPORT || k == K_COPYTEXSUB || k == K_COPYTEX || is_draw(k) || k == K_BEGIN)) {
+        if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+            g_ops[g_rec_op_idx].flags |= (rmode == 1 ? OPF_REFLECT_MIRROR : OPF_REFLECT_COPY);
+    }
     if (k == K_COPYTEXSUB || k == K_COPYTEX) {
         GLint bt = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &bt);
-        tex_hist((GLuint)bt, g_side ? "copied from a side pass" : g_game_fb ? "copied from a target" : "copied from the eyes",
+        tex_hist((GLuint)bt, g_refl_pass ? "copied from a reflection pass" : g_side ? "copied from a side pass" : g_game_fb ? "copied from a target" : "copied from the eyes",
                  k == K_COPYTEX ? AI32(5) : AI32(6), k == K_COPYTEX ? AI32(6) : AI32(7));
     }
     /* Side passes use the game's unmodified camera and a shared texture,
@@ -1490,17 +2258,71 @@ static int transform_call(CPU *c, HleId id, const char *n)
      * and leaving it out left the eyes black: it goes over the whole view. */
     /* Transitions reuse a previous frame's composite too. Keep its role
      * until the texture is deleted or redefined, rather than for one frame. */
-    int native_composite=g_pbuffers && !g_mv && !g_flat && screen_copy(g_tex2d_bound);
-    if (g_on && (g_mv || native_composite) && !g_side && (is_draw(k) || k == K_BEGIN) && g_tex2d_on && g_nscreen_copy && screen_copy(g_tex2d_bound) && g_scene_draws) {
+    unsigned cur_scene_draws = g_replaying ? g_replay_scene_draws : g_scene_draws;
+    /* Render-view textures are also used by full-screen transitions.
+     * Only a live route choice may exempt its previews from copy suppression.
+     * GL queue jobs are not replayed, so record the first eye's pass per draw. */
+    unsigned layer = g_replaying ? g_replay_flags : 0;
+    if (!g_replaying && g_on && !g_wide && !g_mv && !g_flat && !g_side &&
+        (is_draw(k) || k == K_BEGIN) && !offscreen_fb(g_game_fb)) {
+        if (g_h4_impact) layer |= OPF_IMPACT | ((g_h4_impact & H4_IMPACT_P2) ? OPF_IMPACT_P2 : 0);
+        if (g_h4_sprites) layer |= OPF_SPRITE;
+        int slot=h4_card_index(g_tex2d_bound);
+        if (slot>=0 && !(g_h4_frame & H4_BRANCH)) {
+            if (h4_card_kind[slot] == 3) layer |= OPF_CARD_CLEAN;
+            else layer |= OPF_CARD | (h4_card_kind[slot] == 2 ? OPF_TIME : 0);
+        }
+        if ((layer & (OPF_CARD | OPF_CARD_CLEAN)) && !(g_h4_frame & H4_MOVIE)) h4_card_visible = 1;
+        int route = (g_h4_frame & H4_BRANCH) != 0;
+        if ((route || h4_card_visible) && !(g_h4_frame & H4_MOVIE) &&
+            !(layer & (OPF_CARD | OPF_CARD_CLEAN | OPF_IMPACT)) &&
+            (screen_copy(g_tex2d_bound) || is_view_texture(g_tex2d_bound))) {
+            /* Reject a one-eye backdrop on route selection only. Time and
+             * chapter cards keep the native effect with reduced strength. */
+            int vertices = k == K_DRAWARRAYS ? AI32(2) : k == K_DRAWELEMENTS ? AI32(1) : 0;
+            int measured = 0;
+            if (vertices >= 3 && vertices <= 6) {
+                float b[4], m[16];
+                h4_copy_projection(m);
+                measured = draw_box(c, n, b, m);
+                if (measured && h4_backdrop(b[0],b[1],b[2],b[3])) {
+                    if (route) {
+                        if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+                            g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
+                        return 1;
+                    }
+                    /* A solid fade can leave the previous capture bound. */
+                    if (g_tex2d_on || arb_bound_fp()) layer |= OPF_CARD_FX;
+                    else {
+                        GLint program = 0;
+                        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+                        if (program) layer |= OPF_CARD_FX;
+                    }
+                }
+            }
+            if (route && g_tex2d_on && ((k == K_BEGIN && g_imm) || g_h4_sprites || measured))
+                layer |= OPF_ROUTE;
+        }
+        if (layer & OPF_IMPACT) layer &= (OPF_IMPACT | OPF_IMPACT_P2);
+        if (layer && g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+            g_ops[g_rec_op_idx].flags |= layer;
+    }
+    /* Reflection maps are material inputs, not stale one-eye overlays.
+     * Never discard reflected geometry or the surface sampling the pair. */
+    int native_composite=g_pbuffers && !g_mv && !g_flat && !rmode &&
+        screen_copy(g_tex2d_bound) && refl_pair_find(g_tex2d_bound)<0 &&
+        refl_pair_find_eye1(g_tex2d_bound)<0;
+    if (!(layer & OPF_ROUTE) && g_on && (g_mv || native_composite) && !g_side && (is_draw(k) || k == K_BEGIN) && g_tex2d_on && g_nscreen_copy && screen_copy(g_tex2d_bound) && cur_scene_draws) {
+        if (!g_replaying && g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops) g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
         if (k == K_BEGIN) g_skip_begin = 1;
         return 1;
     }
     if(k==K_DELETETEX){
         int n=AI32(0);const GLuint *names=(const GLuint *)APTR(1);
-        for(int i=0;names && i<n && i<65536;i++)screen_copy_forget(names[i]);
+        for(int i=0;names && i<n && i<65536;i++) { screen_copy_forget(names[i]); h4_forget_view(names[i]); copy_scaled_forget(names[i]); refl_pair_forget(names[i]); }
     }
     if(k==K_TEXIMAGE && A32(0)==GL_TEXTURE_2D && AI32(1)==0){
-        GLint tex=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);screen_copy_forget((GLuint)tex);
+        GLint tex=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);screen_copy_forget((GLuint)tex); h4_forget_view((GLuint)tex); copy_scaled_forget((GLuint)tex); refl_pair_forget((GLuint)tex);
     }
     if (k == K_BINDFB) {
         bind_framebuffer(A32(0), A32(1));
@@ -1515,6 +2337,12 @@ static int transform_call(CPU *c, HleId id, const char *n)
         GLbitfield mask = A32(0);
         if ((long)g_frame == g_cap_frame || (long)g_frame + 1 == g_cap_frame)
             fprintf(stderr, "[units] frame %u clear %#x fb %u vp %d,%d %dx%d side %d\n", g_frame, mask, (unsigned)g_game_fb, g_vp[0], g_vp[1], g_vp[2], g_vp[3], g_side);
+        if (rmode && g_pbuffers && !g_wide && !g_mv && (g_game_fb == 0 || g_side || g_refl_pass)) {
+            refl_pass(rmode);
+            memcpy(g_refl_rect, g_vp, sizeof g_refl_rect);
+            return 0;
+        }
+        if (g_refl_pass) refl_pass(0);
         if (g_pbuffers && (g_game_fb == 0 || g_side))
             side_pass(!(g_vp[0] <= 0 && g_vp[1] <= 0 && g_vp[0] + g_vp[2] >= GAME_W && g_vp[1] + g_vp[3] >= GAME_H));
         if (g_side) return 0;
@@ -1549,7 +2377,15 @@ static int transform_call(CPU *c, HleId id, const char *n)
     }
     if (k == K_VIEWPORT || k == K_SCISSOR) {
         GLint x = AI32(0), y = AI32(1), w = AI32(2), h = AI32(3);
-        if (n[2] == 'V') { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
+        if (n[2] == 'V') {
+            g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h;
+            if (g_refl_pass && !rmode) { refl_pass(0); return 1; }
+            if (g_refl_pass && rmode && w > 0 && h > 0) {
+                g_refl_sx = (float)g_refl_w / (float)w;
+                g_refl_sy = (float)g_refl_h / (float)h;
+                if (g_game_scissor[2] > 0) apply_rect(0);
+            }
+        }
         else { g_game_scissor[0] = x; g_game_scissor[1] = y; g_game_scissor[2] = w; g_game_scissor[3] = h; }
         apply_rect(n[2] == 'V');
         return 1;
@@ -1606,7 +2442,7 @@ static int transform_call(CPU *c, HleId id, const char *n)
         if (A32(1) == GL_COLOR_ATTACHMENT0) tex_hist(A32(3), "rendered into (attached)", 0, 0);
         scale_target(A32(2), A32(3), A32(1));
         note_fb_scale(g_game_fb, A32(3));
-        if (!g_side) fb_scale(g_game_fb, g_cur_k);
+        if (!g_side && !g_refl_pass) fb_scale(g_game_fb, g_cur_k);
         if (A32(1) == GL_COLOR_ATTACHMENT0) {
             note_fb_target(g_game_fb, A32(3));
             unsigned i = 0;
@@ -1623,6 +2459,15 @@ static int transform_call(CPU *c, HleId id, const char *n)
         if (A32(0) == GL_TEXTURE_RECTANGLE_ARB) {
             if (u == 0) g_unit0_rect = A32(1);
             if (u < 8) g_rect_bound[u] = A32(1);
+        }
+        if (g_replaying && g_eye == 1 && A32(0) == GL_TEXTURE_2D && g_n_refl_pair > 0) {
+            GLuint e1 = refl_pair_eye1(A32(1));
+            if (e1) {
+                if (u < 8) { g_eye1_rebound_mask |= (1u << u); g_eye1_rebound_orig[u] = A32(1); }
+                glBindTexture(GL_TEXTURE_2D, e1);
+                return 1;
+            }
+            if (u < 8) g_eye1_rebound_mask &= ~(1u << u);
         }
         return 0;
     }
@@ -1648,6 +2493,8 @@ static int transform_call(CPU *c, HleId id, const char *n)
         }
     }
     if (g_on && (is_draw(k) || k == K_BEGIN)) {
+        if (g_refl_pass && !rmode) refl_pass(0);
+        else if (!g_refl_pass && rmode && g_pbuffers && !g_wide && !g_mv && g_game_fb == 0) refl_pass(rmode);
         /* Screen content or not, decided per draw: 2D that is not a pass over
          * a render target, and 3D drawn into the HUD's target. */
         if (g_env_proj) {       /* the projection is in the program's constants */
@@ -1657,15 +2504,39 @@ static int transform_call(CPU *c, HleId id, const char *n)
                 g_proj_dirty = 1;
             }
         }
-        int persp = is_perspective(g_proj[g_proj_top]) && !is_2d_lens(g_proj[g_proj_top]);
+        unsigned bonus = g_replaying ? g_bonus_replay : g_bonus_pass;
+        if (g_flat || g_mv || g_wide || g_side || offscreen_fb(g_game_fb) ||
+            (g_h4_frame & H4_MOVIE) || (layer & (OPF_IMPACT|OPF_CARD|OPF_ROUTE)) ||
+            !is_perspective(g_proj[g_proj_top])) bonus = 0;
+        if (bonus) {
+            layer |= OPF_HUD_PLANE;
+            if (!g_replaying && g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops) {
+                g_ops[g_rec_op_idx].bonus = (unsigned char)bonus;
+                g_ops[g_rec_op_idx].flags |= OPF_HUD_PLANE;
+            }
+        }
+        int sprite_camera = bonus || (is_perspective(g_proj[g_proj_top]) && is_2d_lens(g_proj[g_proj_top]));
+        int persp = is_perspective(g_proj[g_proj_top]) && !sprite_camera;
+        /* Only cutscene and route overlays override the original HUD classification. */
+        int special_overlay = (layer & (OPF_ROUTE | OPF_CARD)) ||
+            ((layer & OPF_SPRITE) && (h4_realtime() || (g_h4_frame & H4_BRANCH)));
+        if (special_overlay) persp = 0;
         if (persp && !g_flat && (g_game_fb == g_world_fb || g_game_fb == g_world_fb_next)) {
             if (!g_replaying) tally_lens(g_proj[g_proj_top]);
-            if (is_draw(k) && weapon_draw()) return 1;
+            if (is_draw(k) && weapon_draw()) {
+                if (!g_replaying && g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops) g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
+                return 1;
+            }
         }
-        if (persp && !g_flat && !g_replaying && !offscreen_fb(g_game_fb)) g_3d_draws++;
-        if (persp && !is_hud_target() && !g_replaying && !offscreen_fb(g_game_fb)) { g_scene_draws++; g_world_fb_next = g_game_fb; if (g_env_proj) arb_camera_count(); }
-        if (persp && g_proj[g_proj_top][0] > g_lens_seen) g_lens_seen = g_proj[g_proj_top][0];
-        if (persp && !g_replaying && !is_hud_target()) {
+        if (persp && !g_flat && !offscreen_fb(g_game_fb)) {
+            if (!g_replaying) g_3d_draws++;
+        }
+        if (persp && !is_hud_target() && !offscreen_fb(g_game_fb)) {
+            if (g_replaying) g_replay_scene_draws++;
+            else { g_scene_draws++; g_world_fb_next = g_game_fb; if (g_env_proj) arb_camera_count(); }
+        }
+        if (persp && !g_refl_pass && g_proj[g_proj_top][0] > g_lens_seen) g_lens_seen = g_proj[g_proj_top][0];
+        if (persp && !g_refl_pass && !g_replaying && !is_hud_target()) {
             const float *P = g_proj[g_proj_top];
             float zn = P[14] / (P[10] - 1.0f);          /* the camera's near plane */
             if (zn > 0 && (g_near_seen == 0 || zn < g_near_seen)) g_near_seen = zn;
@@ -1673,16 +2544,21 @@ static int transform_call(CPU *c, HleId id, const char *n)
         /* A long lens - the sniper scope, a cutscene's close-up - is a
          * magnified view the eye's own frustum would undo: it goes on the
          * screen too, framed by the scope the game draws there. */
-        int zoom = persp && g_proj[g_proj_top][0] > zoom_limit() && g_zoom_frames >= 6;
+        int zoom = !h4_realtime() && persp && g_proj[g_proj_top][0] > zoom_limit() && g_zoom_frames >= 6;
         if (persp && !g_replaying) { if (zoom) g_zoom_draws++; if (is_hud_target()) g_hudfb_draws++; }
         LgStereoDrawFacts facts={0};
         facts.perspective=persp;facts.hud_target=is_hud_target();
-        facts.menu=persp && (menu_state() || g_menu);facts.zoom=zoom;
+        facts.menu=persp && !h4_realtime() && (menu_state() || g_menu);facts.zoom=zoom;
         facts.texture_view=g_unit0_rect || picture_2d(g_tex2d_bound);
         facts.picture_target=picture_fb(g_game_fb);
         facts.covers_viewport=persp || !(facts.texture_view || facts.picture_target) || covers_viewport(c,n);
         facts.offscreen=offscreen_fb(g_game_fb);facts.flat=g_flat;facts.multiview=g_mv;
         int hud=lg_stereo_classify_draw(&facts);
+        if (sprite_camera && !facts.offscreen && !g_flat && !g_wide && !g_side &&
+            !movie_draw() && !(g_rect_on & 1) && !(g_h4_frame & H4_MOVIE))
+            hud = LG_STEREO_HUD;
+        if (special_overlay && !(g_rect_on & 1) && !picture_2d(g_tex2d_bound))
+            hud = LG_STEREO_HUD;
         if(hud==LG_STEREO_HUD && !persp && g_mv && fills_screen(c,n)) {
             facts.fills_screen=1;hud=lg_stereo_classify_draw(&facts);
         }
@@ -1738,18 +2614,131 @@ static int transform_call(CPU *c, HleId id, const char *n)
         if (g_fill_track) { g_fill_box[0] = g_fill_box[1] = 1e9f; g_fill_box[2] = g_fill_box[3] = -1e9f; }
         if (hud == 1 && !is_perspective(g_proj[g_proj_top]) && !g_replaying) g_hud_fb_next = g_game_fb;
         if (!persp && !g_replaying) { if (hud) { if (!g_hud2d) g_hud_lens = g_last_persp[0]; g_hud2d++; } else g_pass2d++; }
-        if (hud == 1 && !persp && !g_replaying && sight_draw(c, n)) return 1;
-        if (hud == 1 && !persp && letterbox_bar(c, n)) return 1;
+        if (!(layer & (OPF_ROUTE | OPF_CARD | OPF_IMPACT)) && hud == 1 && !persp && !g_replaying && sight_draw(c, n)) {
+            if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops) g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
+            return 1;
+        }
+        /* Decide on the first eye and replay exactly the same omissions.
+         * Never change a movie composite, a side pass or the live choice views. */
+        if (!g_replaying && !g_flat && !g_side && !facts.offscreen && !g_wide &&
+            !persp && !is_perspective(g_proj[g_proj_top])) {
+            int band = 0;
+            if (!(layer & (OPF_ROUTE | OPF_CARD | OPF_IMPACT)) && (h4_realtime() ||
+                ((layer & OPF_SPRITE) && !g_tex2d_on && !g_menu)))
+                band = letterbox_bar(c, n, h4_realtime() && g_h4_sprites);
+            if (band == 1 && !h4_realtime()) {
+                if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+                    g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
+                return 1;
+            }
+            if (band) {
+                layer |= OPF_BAND;
+                if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+                    g_ops[g_rec_op_idx].flags |= OPF_BAND;
+            }
+        }
+        if (layer & OPF_BAND) hud = LG_STEREO_HUD;
+        else if (layer & OPF_CARD) hud = (layer & OPF_TIME) ? H4_TIME_PLANE : H4_TITLE_PLANE;
+        else if ((layer & OPF_IMPACT) && is_perspective(g_proj[g_proj_top])) {
+            hud = (layer & OPF_IMPACT_P2) ? H4_IMPACT_PLANE_P2 : H4_IMPACT_PLANE_P1;
+            g_proj_dirty = 1;
+        }
+        else if (layer & OPF_ROUTE) hud = LG_STEREO_PANEL;
+        else if (!g_h4_frame && hud == LG_STEREO_HUD && !persp && !g_menu && letterbox_bar(c,n,0)) {
+            if (!g_replaying && g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops) g_ops[g_rec_op_idx].flags |= OPF_SKIP_DRAW;
+            return 1;
+        }
         if (g_wide) {
             int span = g_wide_span;
             g_wide_span = 0;
             float sh = hud == 1 && !persp ? wide_place(c, n) : 0;
             if (sh != g_wide_s || span != g_wide_span) { g_wide_s = sh; g_proj_dirty = 1; }
         }
+        /* Use one screen plane for live HUD draws in submission order.
+         * Replay the decision, including the player's impact pass, in eye 1.
+         * Film composites, offscreen captures and world geometry stay native. */
+        if (!g_replaying && !g_mv && !g_wide && !g_flat && !g_side &&
+            ((g_h4_frame & H4_FRAME) || (sprite_camera && cur_scene_draws)) && !(g_h4_frame & H4_MOVIE) &&
+            hud == LG_STEREO_HUD && !facts.offscreen && !(layer & OPF_IMPACT) &&
+            (!persp || facts.hud_target) && !movie_draw()) {
+            layer |= OPF_HUD_PLANE;
+            if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+                g_ops[g_rec_op_idx].flags |= OPF_HUD_PLANE;
+        }
+        if (!g_replaying && (layer & (OPF_HUD_PLANE | OPF_IMPACT | OPF_CARD))) {
+            static unsigned reported;
+            unsigned tag=(layer & OPF_CARD) ? ((layer & OPF_TIME)?8u:16u) : (layer & OPF_IMPACT) ? 4u : sprite_camera ? 2u : 1u;
+            if (!(reported & tag)) {
+                reported |= tag;
+                fprintf(stderr,"[hotd4-xr] frame %u: %s, lens %.5f\n",g_frame,
+                        tag==16 ? "chapter 70%" : tag==8 ? "time card 84%" : tag==4 ? "separate shot mark" : tag==2 ? "perspective HUD on common plane" : "HUD on common plane",
+                        g_proj[g_proj_top][0]);
+            }
+        }
+        int sprite_hud = (layer & OPF_HUD_PLANE) && !persp;
+        /* Record the insertion point once. The second eye replays it before
+         * exactly the same HUD draw, with its own view and no depth writes. */
+        if (!g_replaying && (layer & (OPF_HUD_PLANE | OPF_IMPACT | OPF_CARD | OPF_ROUTE))) {
+            if (h4_player_hud(g_h4_frame,layer)) layer |= OPF_PLAYER;
+            /* Invert the scene in the eye framebuffer, never the black
+             * clear or an intermediate texture used by a prepass. */
+            if (!g_border_recorded && g_border_enabled && h4_playing(g_h4_frame) &&
+                cur_scene_draws && g_game_fb == 0 &&
+                !(g_h4_frame & H4_HOLD) &&
+                g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops &&
+                !g_flat && !g_side && !facts.offscreen && !movie_draw()) {
+                layer |= OPF_BORDER;
+                g_border_recorded = 1;
+            }
+            if (g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops)
+                g_ops[g_rec_op_idx].flags |= layer & (OPF_PLAYER | OPF_BORDER);
+        }
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+        if (layer & OPF_BORDER) h4_draw_border();
+#endif
+        if (layer & OPF_HUD_PLANE) hud = (layer & OPF_PLAYER) ? H4_PLAYER_PLANE : LG_STEREO_PANEL;
+        if (g_refl_pass && g_vp[2] > 0 && g_vp[3] > 0)
+            memcpy(g_refl_rect, g_vp, sizeof g_refl_rect);
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+        /* HOTD4 composites the 80x60 floor mirror with a screen-filling
+         * quad at the guest far plane. The texture already has this eye's
+         * view. A second eye transform tilts and clips the quad. */
+        if (k == K_BEGIN && A32(0) == GL_QUADS && !g_refl_pass && !g_side &&
+            !g_game_fb && !g_mv && !g_wide && !g_flat && persp && g_mv_ident &&
+            hud == LG_STEREO_WORLD) {
+            int pair = refl_pair_find(g_tex2d_bound);
+            if (pair >= 0 && g_refl_pair[pair].floor_mirror)
+                hud = LG_STEREO_PASS;
+        }
+#endif
+        if (g_refl_pass && is_perspective(g_proj[g_proj_top]))
+            hud = (g_refl_pass == 1) ? H4_REFLECT_MIRROR_PROJ : H4_REFLECT_COPY_PROJ;
+        if (bonus != g_bonus_loaded) { g_bonus_loaded = bonus; g_proj_dirty = 1; }
         if (hud != g_loaded_hud) { g_loaded_hud = hud; g_proj_dirty = 1; }
         if (g_proj_dirty) load_projection();
         if (hud == 1 && persp && !g_menu_vp[2] && (g_vp[2] != GAME_W || g_vp[3] != GAME_H)) memcpy(g_menu_vp, g_vp, sizeof g_vp);
-        if (hud == 1) clip_to_screen();
+        /* Fading sprites already use source alpha. A hard alpha cutoff can
+         * reject a whole animation frame as it crosses the threshold. */
+        if (((sprite_hud && g_tex2d_on) || (layer & (OPF_CARD | OPF_CARD_CLEAN))) && glIsEnabled(GL_ALPHA_TEST) && glIsEnabled(GL_BLEND)) {
+            GLint src=0;
+            glGetIntegerv(GL_BLEND_SRC,&src);
+            if (src==GL_SRC_ALPHA) { glDisable(GL_ALPHA_TEST); h4_restore_alpha=1; }
+        }
+        if ((layer & (OPF_CARD | OPF_CARD_CLEAN)) && g_active_unit == GL_TEXTURE0) {
+            /* Sample the full-resolution lettering, not its downsampled mip chain. */
+            glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &h4_saved_min);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        }
+        /* A monitor scissor cannot follow a tilted plane. Also cover 3D
+         * HUD icons, keeping their depth test and internal occlusion intact. */
+        int projected_icon = hud == LG_STEREO_HUD && persp && facts.hud_target &&
+            !facts.offscreen && !g_flat && !g_mv && !g_wide && !g_side &&
+            (g_h4_frame & H4_FRAME) && !(g_h4_frame & H4_MOVIE);
+        if (projected_icon && glIsEnabled(GL_SCISSOR_TEST)) {
+            glDisable(GL_SCISSOR_TEST);
+            g_h4_scissor = 1;
+        }
+        if (hud == 1 && !sprite_hud && !projected_icon && !(layer & OPF_BAND)) clip_to_screen();
         else if (hud == 3) clip_done();
         /* The game's 2D all sits at one depth and is drawn with LEQUAL, so on
          * the arcade the last draw wins. Put on the screen, coplanar quads
@@ -1768,17 +2757,32 @@ static int transform_call(CPU *c, HleId id, const char *n)
         /* Only on a frame with no world (the loading screen, the opening's
          * screens): over a world it writes no depth, as below - the aim reads
          * the world's depth at the frame's end, and that 2D lay over it */
-        if (hud == 1 && !persp && is_perspective(g_proj[g_proj_top]) && g_mv && !g_replaying && (!g_3d_draws || movie_draw())) {
-            glEnable(GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(0, -4.0f * (float)(++g_2d_seq));
-            g_hud_offset = 1;
-        }
-        if (hud == 1 && !persp && (!is_perspective(g_proj[g_proj_top]) || (g_3d_draws && !movie_draw()))) {
+        if (hud == H4_TITLE_PLANE || hud == H4_TIME_PLANE || hud == H4_PLAYER_PLANE || hud == LG_STEREO_PANEL || (layer & OPF_BAND) ||
+            hud == H4_IMPACT_PLANE_P1 || hud == H4_IMPACT_PLANE_P2 || sprite_hud) {
+            /* No scene depth or monitor-space scissor on a projected panel.
+             * Restore GL immediately after this draw (after glEnd for a preview). */
+            if (glIsEnabled(GL_DEPTH_TEST)) { glDisable(GL_DEPTH_TEST); g_hud_nodepth = 1; }
             GLboolean wm = GL_FALSE;
             glGetBooleanv(GL_DEPTH_WRITEMASK, &wm);
             if (wm) { glDepthMask(GL_FALSE); g_hud_nowrite = 1; }
+            if (glIsEnabled(GL_SCISSOR_TEST)) { glDisable(GL_SCISSOR_TEST); g_h4_scissor = 1; }
+        } else {
+            if (hud == 1 && !persp && is_perspective(g_proj[g_proj_top]) && g_mv && !g_replaying && (!g_3d_draws || movie_draw())) {
+                glEnable(GL_POLYGON_OFFSET_FILL);
+                glPolygonOffset(0, -4.0f * (float)(++g_2d_seq));
+                g_hud_offset = 1;
+            }
+            if (hud == 1 && !persp && (!is_perspective(g_proj[g_proj_top]) || (g_3d_draws && !movie_draw()))) {
+                GLboolean wm = GL_FALSE;
+                glGetBooleanv(GL_DEPTH_WRITEMASK, &wm);
+                if (wm) { glDepthMask(GL_FALSE); g_hud_nowrite = 1; }
+            }
         }
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+        if (layer & OPF_IMPACT) h4_mask_invalid_impact(hud);
+#endif
         fixed_function_rect();
+        if (layer & OPF_CARD_FX) h4_card_fx_begin();
         return 0;
     }
     if (k == K_MATRIXMODE) { g_mode = A32(0); return 0; }
@@ -1810,7 +2814,7 @@ static void fix_query(CPU *c, int k)
     if (k == K_GETINTEGERV && A32(0) == GL_VIEWPORT) {
         GLint *o = (GLint *)APTR(1); if (o) memcpy(o, g_vp, sizeof g_vp);
     } else if (k == K_GETINTEGERV && (A32(0) == GL_FRAMEBUFFER_BINDING)) {
-        GLint *o = (GLint *)APTR(1); if (o) *o = g_side ? 0 : (GLint)g_game_fb;
+        GLint *o = (GLint *)APTR(1); if (o) *o = (g_side || g_refl_pass) ? 0 : (GLint)g_game_fb;
     } else if (k == K_GETFLOATV && A32(0) == GL_PROJECTION_MATRIX) {
         float *o = (float *)APTR(1); if (o) memcpy(o, g_proj[g_proj_top], 64);
     } else if (k == K_GETFLOATV && A32(0) == GL_VIEWPORT) {
@@ -1818,12 +2822,64 @@ static void fix_query(CPU *c, int k)
     }
 }
 
+/* Immediate-mode captures have no bounds at glBegin. Hold the first
+ * eye's submission until glEnd. The second eye reuses the skip bit. */
+static void h4_submit_copy(CPU *c, int k, HleHandler fn)
+{
+    int first = h4_pending_copy;
+    int last = g_rec_op_idx;
+    if (k != K_END && last >= 0) return;
+    h4_pending_copy = -1;
+    if (k == K_END && g_imm_n >= 3 && g_imm_n <= 6 &&
+        h4_backdrop(2*g_imm_box[0]/GAME_W-1, 1-2*g_imm_box[3]/GAME_H,
+                    2*g_imm_box[2]/GAME_W-1, 1-2*g_imm_box[1]/GAME_H)) {
+        if (g_h4_frame & H4_BRANCH) {
+            g_ops[first].flags |= OPF_SKIP_DRAW;
+            return;
+        }
+        g_ops[first].flags |= OPF_CARD_FX;
+        h4_card_fx_begin();
+    }
+    if (last < 0) last = (int)g_nops;
+    for (int i = first; i < last; i++) {
+        Op *o = &g_ops[i];
+        if (o->kind != OP_CALL) continue;
+        CPU recorded = {0};
+        recorded.esp = o->va;
+        o->fn(&recorded);
+    }
+    fn(c);
+}
+
 static void exec(CPU *c, HleId id, HleHandler fn)
 {
     int k = cls(id)->kind;
-    if (!transform_call(c, id, hle_name(id))) fn(c);
+    h4_upload_w=0;
+    if (!transform_call(c, id, hle_name(id))) {
+        int w=h4_upload_w,h=h4_upload_h;
+        if (k == K_BEGIN && !g_replaying && g_imm && !g_flat && !g_side && !g_mv && !g_wide &&
+            !(g_h4_frame & H4_MOVIE) && !offscreen_fb(g_game_fb) &&
+            (h4_card_visible || (g_h4_frame & H4_BRANCH)) && !g_h4_impact &&
+            g_rec_op_idx >= 0 && (unsigned)g_rec_op_idx < g_nops && g_ops[g_rec_op_idx].fn)
+            h4_pending_copy = g_rec_op_idx;
+        if (h4_pending_copy >= 0) h4_submit_copy(c,k,fn);
+        else fn(c);
+        if (w) h4_sharpen_upload(w,h);
+    }
     if (is_draw(k) || k == K_END) {
-        fixed_function_rect_done(); clip_done();
+        h4_card_fx_end();
+        if (h4_restore_alpha) { glEnable(GL_ALPHA_TEST); h4_restore_alpha=0; }
+        if (h4_saved_min != -1) {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, h4_saved_min);
+            h4_saved_min = -1;
+        }
+        fixed_function_rect_done();
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+        if (h4_impact_masked) { glPopAttrib(); h4_impact_masked=0; }
+#endif
+        clip_done();
+        if (g_h4_scissor) { glEnable(GL_SCISSOR_TEST); g_h4_scissor = 0; }
+        if (g_hud_nodepth) { glEnable(GL_DEPTH_TEST); g_hud_nodepth = 0; }
         if (g_hud_nowrite) { glDepthMask(GL_TRUE); g_hud_nowrite = 0; }
         if (g_hud_offset) { glDisable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(0, 0); g_hud_offset = 0; }
     }
@@ -2021,7 +3077,7 @@ static int snapshot_draw(CPU *c, int kind, uint32_t *args_va)
         if (!o) return 0;
         memcpy(G2H(copy), GP(a->ptr + lo * stride), bytes);
         g_ptr_fmt[g_nfmt] = *a;
-        o->kind = OP_PTR; o->target = (GLenum)i; o->va = copy - lo * stride; o->n = g_nfmt++;
+        o->kind = OP_PTR; o->flags = 0; o->target = (GLenum)i; o->va = copy - lo * stride; o->n = g_nfmt++;
         o->id = (HleId)0; o->fn = NULL;
     }
     return 1;
@@ -2062,6 +3118,7 @@ static Op *op_new(void)
 
 static void record(CPU *c, HleId id, HleHandler fn, const char *n)
 {
+    g_rec_op_idx = -1;
     const Cls *k = cls(id);
     if (k->kind == K_UNMAP) {
         /* The data the game wrote into the mapping, as it stood at unmap. */
@@ -2071,7 +3128,7 @@ static void record(CPU *c, HleId id, HleHandler fn, const char *n)
         Op *o = va ? op_new() : NULL;
         if (!o) { g_overflow++; return; }
         memcpy(G2H(va), shadow, (size_t)size);
-        o->kind = OP_UNMAP; o->target = A32(0); o->va = va; o->n = (uint32_t)size;
+        o->kind = OP_UNMAP; o->flags = 0; o->target = A32(0); o->va = va; o->n = (uint32_t)size;
         return;
     }
     if (k->live) return;
@@ -2092,7 +3149,8 @@ static void record(CPU *c, HleId id, HleHandler fn, const char *n)
         memcpy(G2H(copy), GP(A32(idx)), bytes);
         wr32(va + 4u * (uint32_t)idx, copy);
     }
-    o->kind = OP_CALL; o->id = id; o->fn = fn; o->va = va;
+    o->kind = OP_CALL; o->bonus = 0; o->flags = 0; o->id = id; o->fn = fn; o->va = va;
+    g_rec_op_idx = (int)(o - g_ops);
 }
 
 /* With LINDBERGH_RT_DUMP: on that frame, the centre pixel of the target
@@ -2455,16 +3513,121 @@ static void stereo_gl_call_inner(CPU *c, HleId id, HleHandler fn)
 }
 
 /* ---- per frame ---- */
+typedef struct {
+    int valid;
+    GLuint game_fb, tex2d_bound, unit0_rect, rect_bound[8];
+    GLint vp[4], game_scissor[4];
+    GLenum mode, active_unit;
+    int proj_top, scissor_on, tex2d_on, side, client_unit;
+    unsigned rect_on;
+    float proj[32][16];
+    Arr arr[ARR_COUNT];
+} StereoFrameSnap;
+static StereoFrameSnap g_frame_snap;
+
+static void stereo_capture_snap(StereoFrameSnap *s)
+{
+    s->valid = 1;
+    s->game_fb = g_game_fb;
+    s->tex2d_bound = g_tex2d_bound;
+    s->unit0_rect = g_unit0_rect;
+    memcpy(s->rect_bound, g_rect_bound, sizeof s->rect_bound);
+    memcpy(s->vp, g_vp, sizeof s->vp);
+    memcpy(s->game_scissor, g_game_scissor, sizeof s->game_scissor);
+    s->mode = g_mode;
+    s->active_unit = g_active_unit;
+    s->proj_top = g_proj_top;
+    s->scissor_on = g_scissor_on;
+    s->tex2d_on = g_tex2d_on;
+    s->side = g_side;
+    s->client_unit = g_client_unit;
+    s->rect_on = g_rect_on;
+    memcpy(s->proj, g_proj, sizeof s->proj);
+    memcpy(s->arr, g_arr, sizeof s->arr);
+}
+
+static void stereo_sync_client_enables(const Arr *from, const Arr *to)
+{
+    for (int i = 0; i < ARR_COUNT; i++) {
+        if (from[i].on == to[i].on) continue;
+        if (i == ARR_VERTEX) { if (to[i].on) glEnableClientState(GL_VERTEX_ARRAY); else glDisableClientState(GL_VERTEX_ARRAY); }
+        else if (i == ARR_NORMAL) { if (to[i].on) glEnableClientState(GL_NORMAL_ARRAY); else glDisableClientState(GL_NORMAL_ARRAY); }
+        else if (i == ARR_COLOR) { if (to[i].on) glEnableClientState(GL_COLOR_ARRAY); else glDisableClientState(GL_COLOR_ARRAY); }
+        else if (i == ARR_SECONDARY) { if (to[i].on) glEnableClientState(GL_SECONDARY_COLOR_ARRAY); else glDisableClientState(GL_SECONDARY_COLOR_ARRAY); }
+        else if (i < ARR_ATTR0) {
+            glClientActiveTexture(GL_TEXTURE0 + (i - ARR_TEX0));
+            if (to[i].on) glEnableClientState(GL_TEXTURE_COORD_ARRAY); else glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        } else {
+            GLuint idx = (GLuint)(i - ARR_ATTR0);
+            if (to[i].on) glEnableVertexAttribArrayARB(idx); else glDisableVertexAttribArrayARB(idx);
+        }
+    }
+}
+
 static void replay(int eye)
 {
     g_eye = eye;
     g_replaying = 1;
+    StereoFrameSnap end_snap;
+    stereo_capture_snap(&end_snap);
+
+    /* Restore exact frame-start tracked & GL state so Eye 1 classifies and
+     * renders every single draw identically to Eye 0 (kills PC VR flicker!). */
+    if (g_frame_snap.valid) {
+        stereo_sync_client_enables(end_snap.arr, g_frame_snap.arr);
+        g_side = g_frame_snap.side;
+        g_game_fb = g_frame_snap.game_fb;
+        memcpy(g_vp, g_frame_snap.vp, sizeof g_vp);
+        memcpy(g_game_scissor, g_frame_snap.game_scissor, sizeof g_game_scissor);
+        g_scissor_on = g_frame_snap.scissor_on;
+        g_mode = g_frame_snap.mode;
+        g_proj_top = g_frame_snap.proj_top;
+        memcpy(g_proj, g_frame_snap.proj, sizeof g_proj);
+        g_active_unit = g_frame_snap.active_unit;
+        g_tex2d_bound = g_frame_snap.tex2d_bound;
+        g_tex2d_on = g_frame_snap.tex2d_on;
+        g_unit0_rect = g_frame_snap.unit0_rect;
+        memcpy(g_rect_bound, g_frame_snap.rect_bound, sizeof g_rect_bound);
+        g_rect_on = g_frame_snap.rect_on;
+        g_client_unit = g_frame_snap.client_unit;
+        memcpy(g_arr, g_frame_snap.arr, sizeof g_arr);
+    }
+    g_2d_seq = 0;
+    g_refl_pass = 0;
+    g_eye1_rebound_mask = 0;
+    g_skip_begin = 0;
+    g_replay_scene_draws = 0;
+    g_loaded_hud = -1;
+    g_proj_dirty = 1;
+
     /* glXMakeCurrent is outside the GL recording. Select this eye explicitly
-     * before replaying GL-only commands; otherwise both passes draw into L. */
-    bind_framebuffer(GL_FRAMEBUFFER,g_game_fb);
-    g_proj_dirty=1;
-    Arr live[ARR_COUNT];
-    memcpy(live, g_arr, sizeof live);
+     * and align viewport/scissor/texture/array state before replaying Eye 1. */
+    bind_framebuffer(GL_FRAMEBUFFER, g_game_fb);
+    apply_rect(1);
+    apply_rect(0);
+    if (g_scissor_on) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_tex2d_bound);
+    if (g_tex2d_on) glEnable(GL_TEXTURE_2D); else glDisable(GL_TEXTURE_2D);
+    if (eye == 1 && g_n_refl_pair > 0) {
+        for (unsigned u = 0; u < 8; u++) {
+            GLint bt = 0;
+            glActiveTexture(GL_TEXTURE0 + u);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &bt);
+            GLuint e1 = bt > 0 ? refl_pair_eye1((GLuint)bt) : 0;
+            if (e1) {
+                g_eye1_rebound_mask |= (1u << u);
+                g_eye1_rebound_orig[u] = (GLuint)bt;
+                glBindTexture(GL_TEXTURE_2D, e1);
+            }
+        }
+    }
+    glActiveTexture(g_active_unit);
+    glMatrixMode(g_mode);
+    glClientActiveTexture(GL_TEXTURE0 + (g_client_unit & 7));
+    for (int i = 0; i < ARR_COUNT; i++)
+        if (g_arr[i].on && (g_arr[i].ptr || g_arr[i].vbo)) replay_pointer(i, g_arr[i].ptr);
+
     CPU cpu;
     for (unsigned i = 0; i < g_nops; i++) {
         Op *o = &g_ops[i];
@@ -2475,12 +3638,35 @@ static void replay(int eye)
             g_arr[o->target].ptr = o->va;       /* what the draw reads now */
             continue;
         }
+        if (o->flags & OPF_SKIP_DRAW) {
+            if (cls(o->id)->kind == K_BEGIN) g_skip_begin = 1;
+            continue;
+        }
         memset(&cpu, 0, sizeof cpu);
         cpu.esp = o->va;
+        if (cls(o->id)->track) track_arrays(&cpu, cls(o->id)->track);
+        g_bonus_replay = o->bonus;
+        g_replay_flags = o->flags;
         exec(&cpu, o->id, o->fn);
+        g_replay_flags = 0;
+        g_bonus_replay = 0;
     }
-    memcpy(g_arr, live, sizeof live);
-    for(int i=0;i<ARR_COUNT;i++)if(g_arr[i].on && (g_arr[i].ptr || g_arr[i].vbo))replay_pointer(i,g_arr[i].ptr);
+    if (g_refl_pass) refl_pass(0);
+    if (g_eye1_rebound_mask) {
+        for (unsigned u = 0; u < 8; u++) {
+            if (!(g_eye1_rebound_mask & (1u << u))) continue;
+            glActiveTexture(GL_TEXTURE0 + u);
+            glBindTexture(GL_TEXTURE_2D, g_eye1_rebound_orig[u]);
+        }
+        glActiveTexture(end_snap.active_unit);
+        g_eye1_rebound_mask = 0;
+    }
+    stereo_sync_client_enables(g_arr, end_snap.arr);
+    g_client_unit = end_snap.client_unit;
+    memcpy(g_arr, end_snap.arr, sizeof g_arr);
+    glClientActiveTexture(GL_TEXTURE0 + (g_client_unit & 7));
+    for (int i = 0; i < ARR_COUNT; i++)
+        if (g_arr[i].on && (g_arr[i].ptr || g_arr[i].vbo)) replay_pointer(i, g_arr[i].ptr);
     g_replaying = 0;
 }
 
@@ -2836,10 +4022,20 @@ void stereo_frame_end(void)
         for (unsigned i = 0; i < g_leaves && i < 16; i++)
             if (g_leave_draws[i] == g_scene_draws) { g_read_at_leave = (int)i; break; }
     g_leaves = 0;
+    if (g_refl_pass) refl_pass(0);
     g_flat_shown = g_flat;
     dump_targets();
     if (!g_mv && !g_wide) replay(1);
     if (g_overflow) { fprintf(stderr, "[stereo] frame %u: recording overflowed %u times\n", g_frame, g_overflow); g_overflow = 0; }
+}
+
+/* The cinematic and interaction canvas uses the fixed 3 m reference. */
+static void h4_normal_screen(void)
+{
+    const float dist_ratio = g_screen_dist > 0.1f ? (g_screen_dist / 3.0f) : 1.0f;
+    g_screen_lens[0] = 1.8107f * dist_ratio;
+    g_screen_lens[1] = g_screen_lens[0] * (float)GAME_W / (float)GAME_H;
+    g_proj_dirty = 1;
 }
 
 void stereo_frame_begin(void)
@@ -2901,10 +4097,11 @@ void stereo_frame_begin(void)
         g_weapon_frame_draws = g_weapon_draws;
         g_weapon_draws = 0;
     }
-    if (!g_flat && g_scene_draws > 0 && is_perspective(g_world_persp) && g_world_persp[0] > 0.3f && g_world_persp[0] < zoom_limit()) {
-        g_screen_lens[0] = g_world_persp[0];
-        g_screen_lens[1] = g_world_persp[5];
+    if (!g_flat && !(g_h4_frame & H4_ATTRACT) && g_scene_draws > 0 && is_perspective(g_world_persp) && g_world_persp[0] > 0.3f && g_world_persp[0] < zoom_limit()) {
+        g_aim_lens[0] = g_world_persp[0];
+        g_aim_lens[1] = g_world_persp[5];
     }
+    h4_normal_screen();
     g_hud2d = g_pass2d = 0;
     g_zoom_draws = g_hudfb_draws = 0;
     /* a scope is held; a lens passing through on a camera move is not one */
@@ -2917,22 +4114,27 @@ void stereo_frame_begin(void)
     {
         static int flat_all = -1;       /* LINDBERGH_FLAT_ALL=1: everything flat, the arcade's picture - for comparing */
         if (flat_all < 0) { const char *v = getenv("LINDBERGH_FLAT_ALL"); flat_all = v && *v == '1'; }
-        /* A scope held up is a flat picture too: the arcade's own image on
-         * the screen, nothing around it. Put on the screen as 3D, the game's
-         * full-screen haze passes ran over the empty room and turned it a
-         * flat lavender. */
-        g_flat = flat_all || menu_state() || g_zoom_frames >= 6;
-        /* Widescreen: a sniping event is the arcade's 4:3 from its start - the
-         * scope's mask is drawn for the 4:3 screen, and waiting for its lens
-         * to hold left the first frames wide, the mask's corners at the edges
-         * and the world around them */
+        g_flat = flat_all || menu_state() || (g_zoom_frames >= 6 && !h4_realtime()) ||
+                 (!g_wide && (g_h4_frame & H4_MOVIE) != 0);
+        g_border_recorded = 0;
+        if (g_refl_pass) refl_pass(0);
+        g_h4_reflect = 0;
+        g_h4_frame &= ~H4_PLAYING;
+        g_h4_sprites = g_h4_impact = 0;
+        g_bonus_pass = g_bonus_replay = g_bonus_loaded = 0;
+        memset(g_bonus_anchor,0,sizeof g_bonus_anchor);
+        g_h4_shot[0].valid = g_h4_shot[1].valid = 0;
+        h4_card_visible_prev = h4_card_visible;
+        h4_card_visible = 0;
+        h4_pending_copy = -1;
         if (g_wide && g_snipe_frame != ~0u && g_frame - g_snipe_frame <= 2) g_flat = 1;
     }
     /* A flat picture is the arcade's whole monitor: the screen at the size
      * it has in play (lens 1.73). Kept as last followed, a scope coming up -
      * its lens ramps 2.4, 8.4, 11.4 over a few frames - left the screen a
      * third of its size, and the magnified picture looked like no zoom. */
-    if (g_flat) { g_screen_lens[0] = 1.732f; g_screen_lens[1] = 1.732f * GAME_W / GAME_H; }
+    if (g_flat || h4_realtime() || (g_h4_frame & H4_ATTRACT) || ((g_h4_frame & H4_FRAME) && g_screen_lens[0] > 2.4f))
+        h4_normal_screen();
     g_hud_fb = g_hud_fb_next;           /* 3D drawn there this frame is screen content */
     g_world_fb = g_world_fb_next;
     g_hud_fb_next = ~0u;
@@ -2948,6 +4150,70 @@ void stereo_frame_begin(void)
     load_projection();
     g_mode = mode;
     glMatrixMode(mode);
+    stereo_capture_snap(&g_frame_snap);
+}
+
+void stereo_hotd4_impact_pose(int player, const float orig[3], const float hit[3], int valid)
+{
+    if (player < 0 || player > 1) return;
+    valid = valid && orig && hit;
+    for (int i=0; valid && i<3; ++i) valid = isfinite(orig[i]) && isfinite(hit[i]);
+    g_h4_shot[player].valid = valid;
+    if (valid && orig && hit) {
+        memcpy(g_h4_shot[player].orig, orig, 12);
+        memcpy(g_h4_shot[player].hit, hit, 12);
+    }
+    g_proj_dirty = 1;
+}
+
+void stereo_hotd4_pass(unsigned flags)
+{
+    if (!g_on || g_wide || g_mv || g_replaying) return;
+    g_h4_impact = flags & (H4_IMPACT | H4_IMPACT_P2);
+    g_h4_sprites = flags & H4_SPRITES;
+    g_h4_reflect = (flags & H4_REFLECT_MIRROR) ? 1 : (flags & H4_REFLECT_COPY) ? 2 : 0;
+    unsigned slot = flags >> H4_BONUS_SHIFT;
+    g_bonus_pass = slot <= H4_BONUS_MAX ? slot : 0;
+    if (!(flags & H4_FRAME)) return;
+    /* A preliminary world draw may already have locked the camera. */
+    g_h4_frame = (g_h4_frame & ~(H4_PLAYING | H4_ATTRACT)) | (flags & (H4_PLAYING | H4_ATTRACT));
+    /* A film reported after a world prepass still suppresses the border,
+     * even when the current projection can no longer switch to flat mode. */
+    if (flags & H4_MOVIE) g_h4_frame &= ~H4_PLAYING;
+    /* The queue may already contain state changes, clears or texture uploads.
+     * Never change the projection after the world itself has started. */
+    if (g_scene_draws || g_3d_draws) {
+        if ((flags & (H4_BRANCH | H4_MOVIE)) == H4_BRANCH && !g_flat)
+            g_h4_frame |= H4_BRANCH;
+        /* The first HUD pass can follow a 3D prepass. Keep the world
+         * projection intact, but detach the screen from the zoom lens. */
+        if ((flags & (H4_HOLD|H4_MOVIE)) == H4_HOLD && !g_flat) {
+            g_h4_frame=flags;
+            g_zoom_frames=0;
+            h4_normal_screen();
+        }
+        return;
+    }
+    g_h4_frame = flags;
+    if (flags & (H4_HOLD | H4_MOVIE | H4_BRANCH)) g_zoom_frames = 0;
+    static int flat_all = -1;
+    if (flat_all < 0) { const char *e = getenv("LINDBERGH_FLAT_ALL"); flat_all = e && *e == '1'; }
+    int flat = flat_all || menu_state() || (flags & H4_MOVIE) ||
+               (!h4_realtime() && g_zoom_frames >= 6);
+    /* A movie may follow a flat menu or a zoomed shot without toggling
+     * g_flat. Re-anchor it to the realtime cinematic aim plane anyway. */
+    if (h4_realtime() || (flags & H4_MOVIE)) {
+        g_flat = flat;
+        h4_normal_screen();
+        return;
+    }
+    if (flat == g_flat) return;
+    g_flat = flat;
+    if (!flat && is_perspective(g_world_persp) && g_world_persp[0] > .3f && g_world_persp[0] <= 2.4f && g_world_persp[0] < zoom_limit()) {
+        g_aim_lens[0] = g_world_persp[0];
+        g_aim_lens[1] = g_world_persp[5];
+    }
+    h4_normal_screen();
 }
 
 /* ---- the host's side ---- */
@@ -3034,7 +4300,22 @@ void stereo_reproject(float out[16])
     if (mat_invert(p, inv)) mat_mul(out, eff, inv);
 }
 
-void stereo_set_screen_distance(float d) { if (d > 0) g_screen_dist = d; }
+void stereo_set_xr_screen(float meters, float scale)
+{
+    if (!(meters > 0.f && scale > 0.f)) return;
+    g_h4_hud_dist = meters * scale;
+    stereo_set_screen_distance(H4_REFERENCE_METERS * scale);
+}
+
+void stereo_set_screen_distance(float d)
+{
+    if (d > 0) {
+        g_screen_dist = d;
+        h4_normal_screen();
+        fprintf(stderr, "[xr] reference canvas -> %.1f units (hfov %.1f deg)\n",
+                d, 2.0f * atanf((3.0f / 1.8107f) / d) * 57.29578f);
+    }
+}
 
 /* The depth this frame's world left in both eyes (a multiview array, layer
  * per eye) and the near and far planes it was drawn with, in game units: for
@@ -3119,7 +4400,8 @@ int stereo_ray_to_screen(const float o_[3], const float d_[3], float *x, float *
 {
     float o[3], d[3];
     from_level(o_, o); from_level(d_, d);
-    return lg_stereo_ray_to_plane(o,d,g_screen_lens,g_screen_dist,GAME_W,GAME_H,x,y,NULL);
+    const float *lens = h4_shoot_lens();
+    return lg_stereo_ray_to_plane(o,d,lens,g_screen_dist,GAME_W,GAME_H,x,y,NULL);
 }
 
 void stereo_game_size(int *w, int *h) { *w = GAME_W; *h = GAME_H; }
@@ -3132,6 +4414,7 @@ void stereo_set_gun_ray(int player, const float o[3], const float d[3], int ok)
 {
     if (player < 0 || player > 1) return;
     g_gun_ray_ok[player] = 0;
+    g_laser_valid[player] = 0;
     if (!ok) return;
     float co[3], cd[3];
     from_level(o, co); from_level(d, cd);
@@ -3230,7 +4513,9 @@ void stereo_init(void)
         if (w > 0 && h > 0) { g_game_w = w; g_game_h = h; }
         g_vp[2] = g_game_w; g_vp[3] = g_game_h;
     }
-    if (g_game_w * 3 != g_game_h * 4) g_screen_lens[1] = g_screen_lens[0] * g_game_w / g_game_h;
+    g_aim_lens[0] = 1.8107f;
+    g_aim_lens[1] = 1.8107f * (float)g_game_w / (float)g_game_h;
+    h4_normal_screen();
     const char *v = getenv("LINDBERGH_FRAMEMAP");
     if (v && *v) g_map_frame = atol(v);
     for (unsigned i = 0; i < HLE_COUNT; i++) {

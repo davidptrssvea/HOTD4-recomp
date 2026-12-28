@@ -47,7 +47,11 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "b4b634412ce916e227c6d5a0caceb7bfe2dd85427b08cedb9a90c8bcd34d6256"
+      "sha256": "8cf2fdab82f7f47a8a5c1c9f8f71610182a072b3e9cd25fd78f2bd4485c2cf22"
+    },
+    {
+      "path": "source/games/hotd4/src/hotd4_bonus_fly_fix.h",
+      "sha256": "3117bc9f153d8793a98c0669297bad4ca3a5474e8f48616c2bbfd7038b37cbc9"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -83,7 +87,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/achievement_runtime.h",
-      "sha256": "16ea23b235450c63d12158494381276acc0b2dedbfbe27eb03a258f4e4bf6e70"
+      "sha256": "b25201aa64e67907a0afaed7377e79155f3a96eb623ee6b24e31ce2e19eeddad"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/arbprog.c",
@@ -167,7 +171,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/glsl_compat.c",
-      "sha256": "e8436c6954e744db2ca68cb768772b0a8a91e9fe97811cda6e484fae9e028d74"
+      "sha256": "f309ff063c0b5e9c5a626969874a1ba37c0396bffbd36501059e510ae6cb21dc"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/glsl_compat.h",
@@ -219,7 +223,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_gl_posix.c",
-      "sha256": "da7141aef3b94376f8a9a6fa2800b94cd56969c4ea44165a8e0f188acb0a5ae5"
+      "sha256": "0434be833a32ab568a0b6941bc6f9d073cf8ec9253f92b143e34fa1766f12a21"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_glut.c",
@@ -227,7 +231,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_glx_posix.c",
-      "sha256": "1f3f04f44c2c0a96099edc4fd657c97cbf34ce601ea460b5a54eaa5fb800aa6f"
+      "sha256": "f105e38e1d7d6b1a9e8e1987a3e83cabaa4a908c74852332a58f77b8b6215d4c"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hle_libc.c",
@@ -275,7 +279,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "6f5cd1b7fae1426db7254da4d42c69bce864bdd495634d58c6907c3c398a4439"
+      "sha256": "a3ee989b28a473d2a1af0a00727b594f2db87d760ed7b79b0028c04fea10a244"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -295,7 +299,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_xr.c",
-      "sha256": "628d5129977257b88829c3eb4a7dc564b965bf0b96d426d0ff499e4dae7b7c72"
+      "sha256": "ee87cda6ef86d0cd1225a506ea0ee0055e9ce96ab9691ff1a080dfaf0cc635f3"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/hotd4_controls.h",
@@ -307,7 +311,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
-      "sha256": "3054581af780db716ddcde23056465a4b0250e0da6fe2131446e4f9a7c2182fe"
+      "sha256": "fc0783a246c10b14ee4a2d55f205eae2d1aae1dd5fd5f5408b3b6bc3194065a1"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/keyboard_aim.h",
@@ -315,7 +319,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/lindbergh_rt.h",
-      "sha256": "0a5983a1cbdf9ee3f8a2c933b08c6cb3fd651e4ea627db0aaddac014e8ef9678"
+      "sha256": "2e92bc976c29b3167ca4330343d39635479363b572276b40f8625fdaa8a52cca"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/mouse_shake.h",
@@ -379,19 +383,19 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/stereo.c",
-      "sha256": "d03c98010f89e455e5c88f78c2bcea1cd2763f88470f79029fa85fa7a469c72a"
+      "sha256": "61cb8cbd3d171f712b710d15a0c79ce2244e3faf448453fe220193c88fbf4229"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/stereo.h",
-      "sha256": "66f9aa8a52fdf276a58708ab33c684f9711b3a533e20050d9f3e499a9b5b6eb2"
+      "sha256": "cbe77905e609719d49dda286f761969000480256a3d1dc5dc45be5dd6c4605d3"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/stereo_projection.c",
-      "sha256": "8d33dc5845fc64c3ce1df8f117266f0843f59ad086b78620d94981f0b78a0ae0"
+      "sha256": "745406d2242bee698c1bc2effa380f858952e81da494b64cd71d2c27d3ec8082"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/stereo_projection.h",
-      "sha256": "284ace482cf09ba409b75bfabd81291aef3416215bea84cc75da752a3797f197"
+      "sha256": "0e5c3f9be24a317c840ac097401cf4cdde8fd9f66df424ab1a0bbc0651aa2c47"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/syscall.c",
@@ -443,15 +447,15 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_menu.h",
-      "sha256": "5ece6ffc5a0e19f208a7f2d5bad49aad56437e6863b45065c6916d60249012ad"
+      "sha256": "7dc76987edfbddc73cd5cd5e9d3ee1bbf3ff610c0e427db675d1478c50a2615b"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_overlay.c",
-      "sha256": "cee12549308e2514b28126e9d6a30cb280fe7b982361a85891b3a58cfb763b38"
+      "sha256": "ad504c5fa4a3040de78153c9d64e5273869a0aad7088743ae2bc6ff8adeff3a9"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_overlay.h",
-      "sha256": "34f46d45ed4e7b31821247ff1fdc3ca2cdf2921532f9efca024fd6b60683fc6c"
+      "sha256": "e0cb26c4404d95a42b646e02a84f07d6e6307d6da605ef9fd849b493743af80b"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_overlay_geometry.c",
@@ -463,19 +467,19 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_panel.c",
-      "sha256": "9803eaf47cd112e492e857560201305fb0ef6c702a82c7239a07efcddf3e1bf1"
+      "sha256": "6f7bddbf933af2ae3d2d729530f8eca0b37b737dc5112bb4ad8fedbd106cfad6"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_panel.h",
-      "sha256": "e8af668ffe1ee9dc33d58b0895e15a243347f7e9026c7ea01614f15db74b08ef"
+      "sha256": "924c3916062e6acb10756bccd47634dcead375ba8f544d3bc79c0937bbb4f110"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_settings.c",
-      "sha256": "7aa6bc327fcbd6d86d20f1be93253f46851ba7d1484c88119fb152eeeb10014e"
+      "sha256": "491a8ece408e2d470a08ee6f4eccbf23e56e5223e6b0ba9692cb18524fa02da0"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_settings.h",
-      "sha256": "d70a6c9bc3923d51275c5392a5f776361743420139843a55c88bbb8b715f4f9e"
+      "sha256": "0ca2c7df560ab279b4b4b639ff50d67be7d444f96819e2f834009e082992a945"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/xr_sight.h",

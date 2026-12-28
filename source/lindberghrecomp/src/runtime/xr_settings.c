@@ -1,4 +1,5 @@
 #include "xr_settings.h"
+_Static_assert(sizeof(LgXrSettings) == 19 * sizeof(int), "xr_settings LgXrSettings ABI mismatch");
 #include "xr_overlay.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,11 +12,11 @@ void xr_settings_save(const LgXrSettings *c)
     FILE *f = fopen("vr.cfg", "w");
     if (!f) return;
     fprintf(f, "scale %g\nscreen %g\naim %g\nresolution %d\nwidth %d\nrefresh %d\nhand %s\nlaser %s\ncoins %s\n"
-               "sight %s\ncrosshair %s\ngun %s\nhud_pitch %d\ndual %s\nstats %s\nfoveation %s\noffscreen_reload %s\nblood_splatter %s\n",
+               "sight %s\ncrosshair %s\ngun %s\nhud_pitch %d\ndual %s\nstats %s\nfoveation %s\noffscreen_reload %s\nblood_splatter %s\naim_border %s\n",
             c->scale, c->screen, c->aim, c->resolution, c->width, c->refresh, c->left_handed ? "left" : "right",
             LASER_NAME[c->laser], c->auto_coins ? "auto" : "manual",
             SIGHT_NAME[c->sight], c->crosshair ? "on" : "off", c->show_gun ? "on" : "off", c->hud_pitch, c->dual ? "on" : "off", c->show_stats ? "on" : "off",
-            FOVEATION_NAME[c->foveation < 0 || c->foveation > 3 ? 3 : c->foveation], c->offscreen_reload?"on":"off",c->blood_splatter?"on":"off");
+            FOVEATION_NAME[c->foveation < 0 || c->foveation > 3 ? 3 : c->foveation], c->offscreen_reload?"on":"off",c->blood_splatter?"on":"off", c->show_aim_border?"on":"off");
     fclose(f);
 }
 
@@ -66,6 +67,7 @@ void xr_settings_set(LgXrSettings *c,const char *key,const char *val)
         else if (!strcmp(key, "crosshair")) c->crosshair = strcmp(val, "off") != 0;
         else if (!strcmp(key,"offscreen_reload"))c->offscreen_reload=!strcmp(val,"on");
         else if (!strcmp(key,"blood_splatter"))c->blood_splatter=!strcmp(val,"on");
+        else if (!strcmp(key,"aim_border"))c->show_aim_border=!strcmp(val,"on");
         else if (!strcmp(key, "gun")) c->show_gun = strcmp(val, "off") != 0;
         else if (!strcmp(key, "dual")) c->dual = !strcmp(val, "on");
         else if (!strcmp(key, "stats") || !strcmp(key, "fps")) c->show_stats = !strcmp(val, "on");   /* "fps": before it was the stats panel */

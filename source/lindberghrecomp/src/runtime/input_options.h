@@ -193,8 +193,9 @@ static void raw_decode(int player, const RAWMOUSE *mouse)
         int dw,dh;SDL_GL_GetDrawableSize(g_win.win,&dw,&dh);
         /* Native client coordinates -> drawable -> game viewport, without SDL's DPI conversion. */
         double px=(double)point.x*dw/(rect.right?rect.right:1),py=(double)point.y*dh/(rect.bottom?rect.bottom:1);
+        int vp_top=g_vp_h>0?dh-g_vp_y-g_vp_h:0;
         x=(int)floor((px-g_vp_x)*g_win.w/(g_vp_w?g_vp_w:dw));
-        y=(int)floor((py-g_vp_y)*g_win.h/(g_vp_h?g_vp_h:dh));
+        y=(int)floor((py-vp_top)*g_win.h/(g_vp_h?g_vp_h:dh));
     }else if(mouse->lLastX || mouse->lLastY){
         if(x<0 || x>=g_win.w)x=g_win.w/2;if(y<0 || y>=g_win.h)y=g_win.h/2;
         x+=(int)(mouse->lLastX*settings()->mouse_sens);y+=(int)(mouse->lLastY*settings()->mouse_sens);
@@ -224,10 +225,11 @@ static void remote_mouse_event(UINT msg,const MSLLHOOKSTRUCT *event,int active)
         RECT rect;GetClientRect(raw_window,&rect);int dw=0,dh=0;
         SDL_GL_GetDrawableSize(g_win.win,&dw,&dh);
         if(rect.right<=0 || rect.bottom<=0 || dw<=0 || dh<=0)return;
+        int vp_top=g_vp_h>0?dh-g_vp_y-g_vp_h:0;
         float sx=(float)dw/rect.right*g_win.w/(g_vp_w?g_vp_w:dw);
         float sy=(float)dh/rect.bottom*g_win.h/(g_vp_h?g_vp_h:dh);
         float gx=p.x*sx-g_vp_x*(float)g_win.w/(g_vp_w?g_vp_w:dw);
-        float gy=p.y*sy-g_vp_y*(float)g_win.h/(g_vp_h?g_vp_h:dh);
+        float gy=p.y*sy-vp_top*(float)g_win.h/(g_vp_h?g_vp_h:dh);
         int was_on=remote_aim.target_x>=0 && remote_aim.target_y>=0 && remote_aim.target_x<g_win.w && remote_aim.target_y<g_win.h;
         coop_mouse_motion(&remote_aim,active&&remote,input_active_mode==4,event->pt.x,event->pt.y,
                           gx,gy,sx,sy,input_mouse_speed,g_win.w,g_win.h);

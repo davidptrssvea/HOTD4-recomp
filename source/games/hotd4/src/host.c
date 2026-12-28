@@ -354,6 +354,8 @@ static const LgGameProfile k_profile = {
         /* GL on its own thread: in play the game thread is the limit (85-100%
          * of a core, the GPU 40-60% busy), a third of it the GL calls */
         .gl_thread = 1,
+        /* RionRage HOTD4 profile: 45 degree, 4:3 perspective sprite camera. */
+        .hud_lens = 1.8107f,
     },
 };
 
@@ -567,22 +569,104 @@ static void h_photo_fovy(CPU *c)
     }
 }
 
+static void hotd4_bonus_env15_set(int active);
+static int is_intro_text_cutscene(void);
+static int desktop_card_visible, desktop_card_visible_prev;
+static GLuint desktop_card_tex[64];
+static HleHandler orig_dk_comp_tex, orig_dk_comp_tex_arb, orig_dk_bind_tex, orig_dk_del_tex;
+static int desktop_is_card_pixels(int w, int h, const unsigned char *src)
+{
+    if (!src) return 0;
+    if (!((w==256 && h==256) || (w==512 && (h==128 || h==512)) ||
+          (w==1024 && (h==256 || h==352)))) return 0;
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (int j = 0; j < w * h; j++) hash = (hash ^ src[j]) * UINT64_C(1099511628211);
+    switch (hash) {
+    case UINT64_C(0x2a315260d2bcbe90): case UINT64_C(0xda67678c9a0c6330):
+    case UINT64_C(0x2b488517db211427): case UINT64_C(0x54dffc6ab8356574):
+    case UINT64_C(0x2e0b4a4b89e41ceb): case UINT64_C(0x7429b81b2514bea0):
+    case UINT64_C(0x20f0d7fa3bee0b90):
+    case UINT64_C(0x01f0aea8ae0c6e6a): case UINT64_C(0xab9db6c3cef6d43e):
+    case UINT64_C(0xc3cca349d26d7825):
+    case UINT64_C(0x4d58756da27f56e3): case UINT64_C(0x0776737b8fd33c86):
+    case UINT64_C(0xd778fe7345318670): case UINT64_C(0x69590d94ac73b6e5):
+    case UINT64_C(0xcf8451da54729ffa): case UINT64_C(0x04febb8b1a1fa873):
+    case UINT64_C(0x942c82493ef70d86): case UINT64_C(0x00500cfcd8bbbe21):
+    case UINT64_C(0x3449cfc35f048577): case UINT64_C(0x871029a0cb5fa444):
+    case UINT64_C(0xa7d9b1033e9ac361): case UINT64_C(0xd33c8db0917e5238):
+    case UINT64_C(0x18a4cf085725b3d2): case UINT64_C(0xbe8268806294f583):
+    case UINT64_C(0x15370c848cc64318): case UINT64_C(0xbf7137191a1ff511):
+        return 1;
+    default: return 0;
+    }
+}
+static void desktop_forget_card(GLuint id)
+{
+    for (int i = 0; i < 64; i++) if (desktop_card_tex[i] == id) desktop_card_tex[i] = 0;
+}
+static void desktop_track_card(CPU *c)
+{
+    if (A32(0) != GL_TEXTURE_2D || AI32(1) != 0) return;
+    GLint tex = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+    if (tex <= 0) return;
+    desktop_forget_card((GLuint)tex);
+    if (A32(2) != 0x83f3u) return;
+    int w = AI32(3), h = AI32(4);
+    if ((int64_t)w * h != AI32(6)) return;
+    if (!desktop_is_card_pixels(w, h, (const unsigned char *)APTR(7))) return;
+    for (int i = 0; i < 64; i++) if (!desktop_card_tex[i]) { desktop_card_tex[i] = (GLuint)tex; break; }
+}
+static void w_dk_comp_tex(CPU *c) { desktop_track_card(c); orig_dk_comp_tex(c); }
+static void w_dk_comp_tex_arb(CPU *c) { desktop_track_card(c); orig_dk_comp_tex_arb(c); }
+static void w_dk_bind_tex(CPU *c)
+{
+    if (A32(0) == GL_TEXTURE_2D && A32(1)) {
+        GLuint id = (GLuint)A32(1);
+        for (int i = 0; i < 64; i++) if (desktop_card_tex[i] == id) { desktop_card_visible = 1; break; }
+    }
+    orig_dk_bind_tex(c);
+}
+static void w_dk_del_tex(CPU *c)
+{
+    GLsizei n = AI32(0);
+    const GLuint *ids = (const GLuint *)APTR(1);
+    if (ids && n > 0) for (GLsizei i = 0; i < n; i++) desktop_forget_card(ids[i]);
+    orig_dk_del_tex(c);
+}
+static void desktop_install_text_card_tracker(void)
+{
+    for (unsigned i = 0; i < HLE_COUNT; i++) {
+        const char *n = hle_name((HleId)i);
+        if (!n || !g_hle_handlers[i]) continue;
+        if (!strcmp(n, "glCompressedTexImage2D") && !orig_dk_comp_tex) { orig_dk_comp_tex = g_hle_handlers[i]; g_hle_handlers[i] = w_dk_comp_tex; }
+        else if (!strcmp(n, "glCompressedTexImage2DARB") && !orig_dk_comp_tex_arb) { orig_dk_comp_tex_arb = g_hle_handlers[i]; g_hle_handlers[i] = w_dk_comp_tex_arb; }
+        else if (!strcmp(n, "glBindTexture") && !orig_dk_bind_tex) { orig_dk_bind_tex = g_hle_handlers[i]; g_hle_handlers[i] = w_dk_bind_tex; }
+        else if (!strcmp(n, "glDeleteTextures") && !orig_dk_del_tex) { orig_dk_del_tex = g_hle_handlers[i]; g_hle_handlers[i] = w_dk_del_tex; }
+    }
+}
+
 static void h_hud_render_env(CPU *c)
 {
     int id = (int)c->edx;
     if (!photo_render.active && id == -1) {
         photo_render.cpu = *c;
         photo_render.manager = c->eax;
+        desktop_card_visible_prev = desktop_card_visible;
+        desktop_card_visible = 0;
+        host_pace_override_fps((is_intro_text_cutscene() || desktop_card_visible_prev) ? 30 : 0);
     }
     if (photo_render.active && photo_render.active->hide_hud &&
         (id == PHOTO_PLAYER_SPRITES || id == PHOTO_ARCADE_TEXT))
         return;
     int earlier_id = photo_render.environment;
     photo_render.environment = id;
+    if (id == PHOTO_PLAYER_SPRITES) hotd4_bonus_env15_set(1);
     int previous = hud_custom_render_env(id);
     push32(c, rd32(c->esp - 4));
     lifted_render_env(c);
     hud_custom_render_env(previous);
+    if (id == PHOTO_PLAYER_SPRITES) hotd4_bonus_env15_set(0);
     photo_render.environment = earlier_id;
 }
 
@@ -659,6 +743,13 @@ static void install_hud(void)
 #endif /* Windows desktop helpers */
 
 #if defined(_WIN32)
+static int is_intro_text_cutscene(void)
+{
+    const uint32_t event = rd32(0x0a71173cu);
+    if (!event) return 0;
+    const uint32_t op = rd32(event + 0x40u);
+    return op == 0x0845d024u || op == 0x0846ae80u;
+}
 static HleHandler lifted_frame_rate_init;
 static void sync_cutscene_swap(int cutscene)
 {
@@ -694,38 +785,72 @@ static void h_frame_rate_init(CPU *c)
     int cutscene = rd32(manager) == 0 && rd32(manager + 0x20) == 1 &&
                    rd32(manager + 0x54) == 10;
     int gameplay=0;
-#if !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+#if defined(LINDBERGH_OPENXR)
+    gameplay = rd32(manager) == 0 && rd32(manager + 0x20) == 1 &&
+               rd32(manager + 0x54) == 5;
+    if (cutscene || gameplay) {
+        /* Unlock both cutscenes (30) and gameplay (60) to follow the VR
+         * display refresh rate setting. Subdivide the 3.333 ms software tick
+         * by 100x with exact rational scaling so FrameRateMgr_GetDiffByVcntf
+         * (manager+0x30) stays smooth and drift-free at 72/80/90/120 Hz. */
+        uint32_t old_unit = rd32(manager + 0x4c);
+        uint32_t old_max  = rd32(manager + 0x58);
+        float old_5c      = rdss(manager + 0x5c);
+        if (old_unit >= 100u && old_5c > 0.0f) {
+            uint32_t new_unit = old_unit / 100u;
+            double ratio = (double)old_unit / (double)new_unit;
+            wr32(manager + 0x4c, new_unit);
+            wrss(manager + 0x5c, (float)((double)old_5c * ratio));
+            if (old_max > 0u) wr32(manager + 0x58, (uint32_t)((double)old_max * ratio + 0.5));
+        }
+        wr32(manager + 0x54, 1);
+    }
+    sync_cutscene_swap(cutscene);
+#else
+#if !defined(LINDBERGH_VULKAN)
     gameplay=rd32(manager)==0 && rd32(manager+0x20)==1 && rd32(manager+0x54)==5;
     // Keep the 60 Hz simulation. Waiting on the coarse five-tick guest
     // clock caused a long frame about every 121 presentations.
     if (getenv("HOTD4_LEGACY_PACING")) gameplay=0;
 #endif
-    if (cutscene || gameplay) wr32(manager + 0x54, 1);
+    if (cutscene || gameplay) {
+        uint32_t old_unit = rd32(manager + 0x4c);
+        uint32_t old_max  = rd32(manager + 0x58);
+        float old_5c      = rdss(manager + 0x5c);
+        if (old_unit >= 100u && old_5c > 0.0f) {
+            uint32_t new_unit = old_unit / 100u;
+            double ratio = (double)old_unit / (double)new_unit;
+            wr32(manager + 0x4c, new_unit);
+            wrss(manager + 0x5c, (float)((double)old_5c * ratio));
+            if (old_max > 0u) wr32(manager + 0x58, (uint32_t)((double)old_max * ratio + 0.5));
+        }
+        wr32(manager + 0x54, 1);
+    }
     sync_cutscene_swap(cutscene);
-    host_pace_fps(cutscene ? 30 : gameplay ? 60 : 0);
+    /* Unlock 3D cutscenes on desktop too; text-only cutscenes are paced to 30 fps via host_pace_override_fps. */
+    host_pace_fps(gameplay ? 60 : 0);
+#endif
 }
 
 static void install_cutscene_pacing(void)
 {
     const char *enabled = getenv("LINDBERGH_HOTD4_PACE_CUTSCENES");
     const char *unpaced = getenv("LINDBERGH_UNPACED");
-#if defined(LINDBERGH_OPENXR)
     if (enabled && strcmp(enabled,"0")==0) return;
-#else
-    if (!enabled || strcmp(enabled,"1")!=0) return;
-#endif
     if (unpaced && atoi(unpaced)!=0) return;
 
     const char *name = "_ZN13CFrameRateMgr5Init0EP19tagFRAMERATE_CONFIG";
     lifted_frame_rate_init = dispatch_lifted(guest_symbol(name));
     if (lifted_frame_rate_init && guest_override(name, h_frame_rate_init))
-        fprintf(stderr,"[hotd4] cutscenes: original 30 Hz cadence, wait at presentation\n");
+#if defined(LINDBERGH_OPENXR)
+        fprintf(stderr,"[hotd4-xr] FPS limit follows VR display rate (30 Hz text-card pacing active)\n");
+#else
+        fprintf(stderr,"[hotd4] cutscenes unlocked (30 Hz text-card pacing active)\n");
+#endif
 }
 #endif
 
-#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
-#include "achievement_hooks.h"
-
+#if defined(_WIN64) && !defined(LINDBERGH_VULKAN)
 enum {
     PLAYER_INDEX = 0x34,
     PLAYER_MODE = 0x38,
@@ -735,8 +860,7 @@ enum {
     PLAYER_RELOAD_TIME = 0x284,
     SPRITE_FRAME = 0x28
 };
-extern void hud_route_mark(void);
-static HleHandler lifted_player_sound, lifted_sprite_next, lifted_sprite_draw, lifted_resolution;
+static HleHandler lifted_player_sound;
 
 static void h_player_sound(CPU *c)
 {
@@ -770,6 +894,24 @@ static void h_player_sound(CPU *c)
             state[index].played = 1;
     }
 }
+
+static int install_reload_voice_fix(void)
+{
+    const char *sound = "_ZN7CPlayer7SndMainEv";
+    lifted_player_sound = dispatch_lifted(guest_symbol(sound));
+    if (lifted_player_sound) {
+        guest_override(sound, h_player_sound);
+        return 1;
+    }
+    return 0;
+}
+#endif
+
+#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+#include "achievement_hooks.h"
+
+extern void hud_route_mark(void);
+static HleHandler lifted_sprite_next, lifted_sprite_draw, lifted_resolution;
 
 static void h_reload_sprite_next(CPU *c)
 {
@@ -850,12 +992,17 @@ static void h_font_draw(CPU *c)
 }
 
 
+static void hotd4_bonus_begin_frame(void);
 static void h_hud_begin_frame(CPU *c)
 {
     hud_primitive_count = 0;
+    hotd4_bonus_begin_frame();
     push32(c, rd32(c->esp - 4));
     lifted_hud_begin_frame(c);
 }
+
+#include "hotd4_bonus_fly_fix.h"
+static void hotd4_bonus_env15_set(int active) { g_bonus_in_env15 = active; }
 
 static void h_primitive_begin(CPU *c)
 {
@@ -910,9 +1057,15 @@ static const IntroCaptionLayout *intro_caption_layout(void)
     }
 }
 
+static void hotd4_bonus_record_quad(uint32_t ptr, uint32_t count);
+static int hotd4_bonus_sprite_enter(uint32_t caller, uint32_t eax);
+static void hotd4_bonus_sprite_leave(int prev);
+
 static void h_effect_vertices(CPU *c)
 {
     uint32_t caller = rd32(c->esp - 4);
+    if (caller == 0x0816c84eu && A32(0) && A32(1) == 4)
+        hotd4_bonus_record_quad(A32(0), A32(1));
     if (!screen_four_three && A32(0) && A32(1) == 4) switch (caller) {
     case 0x0816c84eu: { // CCsPlayer sprite quad
         if (weapon_disabled_player < 0) break;
@@ -1012,12 +1165,13 @@ static void h_hud_sprite_draw(CPU *c)
     HudSpriteLayout previous = queuing_layout;
     uint32_t matrix = c->edx, ox = 0, oy = 0;
     int restore = 0;
-    // CPlayerSprite::Draw also draws the bell multiplier as separate quads.
-    // Its owner stores this specific sprite at +0xd88.
-    if (!screen_four_three && caller == 0x081688d5u) {
+    // CPlayerSprite::Draw submits bonus banners (+0xd84: grenade, life, item)
+    // and the bell multiplier (+0xd88) as separate quads. Keep each sprite on
+    // one uniform player-edge offset so edge clamping cannot split its parts.
+    if (caller == 0x081688d5u) {
         const uint32_t sprite = c->eax - 0x40;
         const uint32_t owner = rd32(sprite + 0x34);
-        if (owner && rd32(owner + 0xd88) == sprite)
+        if (owner && (rd32(owner + 0xd84) == sprite || rd32(owner + 0xd88) == sprite))
             queuing_layout = rd8(owner + PLAYER_INDEX) == 1 ? HUD_LAYOUT_CREDIT_P2 : HUD_LAYOUT_CREDIT_P1;
     }
     if (caller == 0x080da291u || caller == 0x080da2a3u || caller == 0x080da2b5u ||
@@ -1086,7 +1240,9 @@ static void h_hud_sprite_draw(CPU *c)
         if (bank == 4u || bank == 5u)
             weapon_disabled_player = rd8(c->eax - 0x484 + PLAYER_INDEX);
     }
+    int prev_bonus_ctx = hotd4_bonus_sprite_enter(caller, c->eax);
     lifted_boss_sprite_draw(c);
+    hotd4_bonus_sprite_leave(prev_bonus_ctx);
     weapon_disabled_player = previous_weapon_player;
     if (restore) {
         wr32(matrix + 0x30, ox);
@@ -1110,11 +1266,9 @@ static void h_route_resolution(CPU *c)
 
 static void install_reload_feedback(void)
 {
-    const char *sound = "_ZN7CPlayer7SndMainEv";
     const char *next = "_ZN9CCsPlayer13NextFrameSkipEf";
-    lifted_player_sound = dispatch_lifted(guest_symbol(sound));
+    install_reload_voice_fix();
     lifted_sprite_next = dispatch_lifted(guest_symbol(next));
-    if (lifted_player_sound) guest_override(sound, h_player_sound);
     if (lifted_sprite_next) guest_override(next, h_reload_sprite_next);
 }
 
@@ -1234,6 +1388,683 @@ static void h_operator_request(CPU *c)
 }
 #endif
 
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+#include "stereo.h"
+#include "render_queue.h"
+
+/* HOTD4 Rev A. The game queues its sprites before CEnvMgr renders them.
+ * Take the decision on the producer and send it in order with the GL calls.
+ * Only the screen quad submitted by CSofdecMgr::Draw counts as a film.
+ * A movie decoded for a monitor, an idle slot or a gun lock alone does not. */
+static HleHandler vr_vertices, vr_sprite, vr_branch;
+static unsigned vr_tick, vr_movie_quad, vr_choices, vr_sprite_va;
+static uint32_t vr_shot_defer[2];
+/* Tags 0/1 are shots, 2 and up identify individual bonus trunks.
+ * Keep the same tag through the deferred spangle sort. */
+static int vr_effect_tag = -1;
+static struct { uint32_t trunk, item; } vr_bonus[H4_BONUS_MAX];
+static unsigned vr_bonus_count;
+static int vr_bonus_prepare(uint32_t trunk);
+static void vr_signal(unsigned flags);
+static void vr_effect_begin(int tag)
+{
+    vr_signal(tag < 2 ? H4_IMPACT | (tag ? H4_IMPACT_P2 : 0u) :
+               H4_SPRITES | ((unsigned)(tag-1) << H4_BONUS_SHIFT));
+}
+typedef struct { uint32_t spangle; int tag; } VrEffectSpangle;
+static VrEffectSpangle vr_effect_spangles[256];
+static unsigned vr_effect_spangle_count;
+static void vr_start_frame(void)
+{
+    ++vr_tick;
+    vr_bonus_count = 0;
+    vr_movie_quad = vr_choices = 0;
+    vr_shot_defer[0] = vr_shot_defer[1] = 0;
+    vr_effect_spangle_count = 0;
+    vr_effect_tag = -1;
+}
+
+static void vr_pass_job(void *arg)
+{
+    stereo_hotd4_pass((unsigned)(uintptr_t)arg);
+}
+
+static unsigned vr_active_sprites;
+static void vr_signal(unsigned flags)
+{
+    if (glq_active()) glq_job(vr_pass_job, (void *)(uintptr_t)flags);
+    else vr_pass_job((void *)(uintptr_t)flags);
+}
+
+/* Rev A: CPlayer::AcrDraw submits the P1/P2 shot flash (+0xd94).
+ * Relocate it directly to the exact 3D world impact point alongside the 3D
+ * impact flash (Env 5), or suppress it if the shot missed all 3D geometry. */
+static HleHandler vr_enqueue_fn, vr_server_fn;
+static HleHandler vr_trunk_exec_fn, vr_trunk_isend_fn, vr_attach_spangle_fn, vr_spangle_prim_draw_fn;
+static HleHandler vr_shot_fn, vr_scan_line_fn, vr_pleff_ctor_fn, vr_effpl_ctor_fn, vr_cam_mat_fn;
+static HleHandler vr_peffect_calc_fn, vr_glare_calc_fn;
+static uint32_t vr_marks[2];
+static float vr_shot_orig[2][3];
+static int vr_shot_orig_valid[2];
+static struct { int valid; float w[3]; } vr_world_hit[2];
+static float vr_world_view[16];
+static int vr_world_view_valid;
+static int vr_cur_env = -1;
+static int vr_scan_player = -1;
+static int vr_scan_recorded;
+
+typedef struct { int player, valid; float orig[3], hit[3]; } VrImpactJob;
+static VrImpactJob vr_impact_ring[64];
+static unsigned vr_impact_ring_i;
+
+static void vr_impact_pose_job(void *arg)
+{
+    const VrImpactJob *j = (const VrImpactJob *)arg;
+    stereo_hotd4_impact_pose(j->player, j->orig, j->hit, j->valid);
+}
+
+static void vr_send_impact_pose(int pl, const float orig[3], const float hit[3], int valid)
+{
+    VrImpactJob *j = &vr_impact_ring[vr_impact_ring_i++ & 63u];
+    j->player = pl;
+    j->valid = valid;
+    if (orig) memcpy(j->orig, orig, 12);
+    if (hit) memcpy(j->hit, hit, 12);
+    if (glq_active()) glq_job(vr_impact_pose_job, j);
+    else stereo_hotd4_impact_pose(pl, orig, hit, valid);
+}
+
+static void vr_peffect_calc_common(CPU *c)
+{
+    uint32_t self = c->eax;
+    push32(c, rd32(c->esp - 4));
+    vr_peffect_calc_fn(c);
+    if (!self) return;
+    /* Match Desktop 1360x768 blur/DoF kernel proportions instead of 640x480
+     * (which is 2.125x wider and 1.6x taller, making intro/chapter captions too blurry). */
+    const float sx = 640.0f / 1360.0f;
+    const float sy = 480.0f / 768.0f;
+    const uint32_t pass_off[2] = { 0x5ccu, 0x6fcu };
+    for (int i = 0; i < 2; ++i) {
+        uint32_t b = self + pass_off[i];
+        wrss(b + 0xb0u, rdss(b + 0xb0u) * sx);
+        wrss(b + 0xb4u, rdss(b + 0xb4u) * sy);
+        wrss(b + 0xb8u, rdss(b + 0xb8u) * sx);
+        wrss(b + 0xbcu, rdss(b + 0xbcu) * sy);
+    }
+    wrss(self + 0xa0cu, rdss(self + 0xa0cu) * sx);
+    wrss(self + 0xa10u, rdss(self + 0xa10u) * sy);
+}
+
+static void vr_glare_calc_common(CPU *c)
+{
+    uint32_t self = c->eax;
+    push32(c, rd32(c->esp - 4));
+    vr_glare_calc_fn(c);
+    if (!self) return;
+    /* Match Desktop 1360x768 horizontal glare spread (aspect 1.7708 vs 1.3333). */
+    const float sx = (640.0f / 480.0f) / (1360.0f / 768.0f);
+    wrss(self + 0x7cu, rdss(self + 0x7cu) * sx);
+    wrss(self + 0x80u, rdss(self + 0x80u) * sx);
+    const uint32_t pass_off[2] = { 0x27cu, 0x3acu };
+    for (int i = 0; i < 2; ++i) {
+        uint32_t b = self + pass_off[i];
+        wrss(b + 0xb0u, rdss(b + 0xb0u) * sx);
+        wrss(b + 0xb8u, rdss(b + 0xb8u) * sx);
+    }
+}
+
+static void vr_cam_matrix(CPU *c)
+{
+    uint32_t caller = rd32(c->esp - 4);
+    uint32_t out = A32(1);
+    push32(c, caller);
+    vr_cam_mat_fn(c);
+    if (caller == 0x08293fc7u && out && vr_cur_env >= -1 && vr_cur_env < 15) {
+        memcpy(vr_world_view, GP(out), sizeof vr_world_view);
+        vr_world_view_valid = 1;
+    }
+}
+
+static void vr_player_shot(CPU *c)
+{
+    uint32_t player = A32(0);
+    push32(c, rd32(c->esp - 4));
+    vr_shot_fn(c);
+    uint32_t trunk = player ? rd32(player + 0xd94u) : 0u;
+    if (!trunk) return;
+    int pl = (int)(rd8(player + 0x34u) & 1u);
+    vr_shot_orig[pl][0] = rdss(player + 0xd9cu + 0x30u);
+    vr_shot_orig[pl][1] = rdss(player + 0xd9cu + 0x34u);
+    vr_shot_orig[pl][2] = rdss(player + 0xd9cu + 0x38u) - 200.0f;
+    vr_shot_orig_valid[pl] = 1;
+    /* Defer this brand-new trunk by 1 frame so ExecPost's ScanATKTYPE_LINE
+     * resolves the exact 3D hit first; both the 1-frame starburst (Branch 1)
+     * and the 20-frame sparks (Branch 0) then debut together with Env 5's
+     * 3D impact effect on Frame 1. */
+    vr_world_hit[pl].valid = 0;
+    vr_shot_defer[pl] = trunk;
+}
+
+static void vr_trunk_exec(CPU *c)
+{
+    uint32_t trunk = A32(0);
+    if (trunk && (trunk == vr_shot_defer[0] || trunk == vr_shot_defer[1]))
+        return;
+    push32(c, rd32(c->esp - 4));
+    vr_trunk_exec_fn(c);
+}
+
+static void vr_trunk_isend(CPU *c)
+{
+    uint32_t trunk = A32(0);
+    if (trunk && (trunk == vr_shot_defer[0] || trunk == vr_shot_defer[1])) {
+        c->eax = 0;
+        return;
+    }
+    push32(c, rd32(c->esp - 4));
+    vr_trunk_isend_fn(c);
+}
+
+static void vr_pleff_ctor(CPU *c)
+{
+    uint32_t pos = A32(4);
+    if (vr_scan_player >= 0 && vr_scan_player < 2 && pos) {
+        vr_world_hit[vr_scan_player].w[0] = rdss(pos + 0u);
+        vr_world_hit[vr_scan_player].w[1] = rdss(pos + 4u);
+        vr_world_hit[vr_scan_player].w[2] = rdss(pos + 8u);
+        vr_world_hit[vr_scan_player].valid = 1;
+        vr_scan_recorded = 1;
+    }
+    push32(c, rd32(c->esp - 4));
+    vr_pleff_ctor_fn(c);
+}
+
+static void vr_effpl_ctor(CPU *c)
+{
+    uint32_t mat = A32(4);
+    if (vr_scan_player >= 0 && vr_scan_player < 2 && mat && !vr_scan_recorded) {
+        vr_world_hit[vr_scan_player].w[0] = rdss(mat + 0x30u);
+        vr_world_hit[vr_scan_player].w[1] = rdss(mat + 0x34u);
+        vr_world_hit[vr_scan_player].w[2] = rdss(mat + 0x38u);
+        vr_world_hit[vr_scan_player].valid = 1;
+        vr_scan_recorded = 1;
+    }
+    push32(c, rd32(c->esp - 4));
+    vr_effpl_ctor_fn(c);
+}
+
+static void vr_scan_line(CPU *c)
+{
+    uint32_t req = A32(1);
+    int prev_pl = vr_scan_player;
+    int prev_rec = vr_scan_recorded;
+    int pl = (req && rd32(req) == 0u) ? (int)(rd32(req + 4u) & 1u) : -1;
+    vr_scan_player = pl;
+    vr_scan_recorded = 0;
+    uint32_t entry_esp = c->esp;
+    push32(c, rd32(c->esp - 4));
+    vr_scan_line_fn(c);
+    /* Fallback for hit_type==2 (enemy/item/boss hits that didn't spawn CPlayerEffect/CEffectPlayer):
+     * ScanATKTYPE_LINE stores closest hit t at [ebp-0x5c] (< 1.0 on hit) and world (x,y,z) at [ebp-0x50/-0x54/-0x58]. */
+    if (pl >= 0 && pl < 2 && !vr_scan_recorded) {
+        uint32_t frame_ebp = entry_esp - 8u;
+        float t_hit = rdss(frame_ebp - 0x5cu);
+        if (t_hit > 0.0001f && t_hit < 0.9999f) {
+            float wx = rdss(frame_ebp - 0x50u);
+            float wy = rdss(frame_ebp - 0x54u);
+            float wz = rdss(frame_ebp - 0x58u);
+            if (isfinite(wx) && isfinite(wy) && isfinite(wz)) {
+                vr_world_hit[pl].w[0] = wx;
+                vr_world_hit[pl].w[1] = wy;
+                vr_world_hit[pl].w[2] = wz;
+                vr_world_hit[pl].valid = 1;
+            }
+        }
+    }
+    vr_scan_player = prev_pl;
+    vr_scan_recorded = prev_rec;
+    if (pl >= 0 && pl < 2) vr_shot_defer[pl] = 0;
+}
+
+static void vr_attach_spangle(CPU *c)
+{
+    /* HyAcroartsDraw sets trunk+0xd4=1, so _ackLeaf::_serverObjectiveDraw
+     * defers ALL leaves of player+0xd94 (Branch 0 sparks + Branch 1 starburst
+     * & halo) into SpkSpangleSortManager instead of drawing inside
+     * AckTrunk::ServerDraw. Tag every attached spangle while inside vr_server
+     * so SpkSpanglePrimitive::ServerDraw restores the shot or bonus tag later. */
+    uint32_t spangle = A32(1);
+    if (vr_effect_tag >= 0 && spangle) {
+        int found = 0;
+        for (unsigned i = 0; i < vr_effect_spangle_count; ++i) {
+            if (vr_effect_spangles[i].spangle == spangle) {
+                vr_effect_spangles[i].tag = vr_effect_tag;
+                found = 1;
+                break;
+            }
+        }
+        if (!found && vr_effect_spangle_count < sizeof vr_effect_spangles / sizeof vr_effect_spangles[0]) {
+            vr_effect_spangles[vr_effect_spangle_count].spangle = spangle;
+            vr_effect_spangles[vr_effect_spangle_count].tag = vr_effect_tag;
+            ++vr_effect_spangle_count;
+        }
+    }
+    push32(c, rd32(c->esp - 4));
+    vr_attach_spangle_fn(c);
+}
+
+static void vr_spangle_prim_draw(CPU *c)
+{
+    uint32_t spangle = A32(0), pc = rd32(c->esp - 4);
+    int tag = -1;
+    if (vr_effect_tag < 0 && spangle) {
+        for (unsigned i = 0; i < vr_effect_spangle_count; ++i) {
+            if (vr_effect_spangles[i].spangle == spangle) {
+                tag = vr_effect_spangles[i].tag;
+                break;
+            }
+        }
+    }
+    if (tag >= 0) {
+        vr_effect_begin(tag);
+        push32(c, pc);
+        vr_spangle_prim_draw_fn(c);
+        vr_signal(vr_active_sprites);
+        return;
+    }
+    push32(c, pc);
+    vr_spangle_prim_draw_fn(c);
+}
+
+static void vr_enqueue(CPU *c)
+{
+    uint32_t pc=rd32(c->esp-4), trunk=A32(0);
+    /* CItemBoxInner::Draw submits trunk 0 in Env15 for these two
+     * pickups. Do not tag idle world items or the other trunks. */
+    if (pc==0x0817b326u && trunk && c->edi && !c->ebp && vr_bonus_count < H4_BONUS_MAX) {
+        uint32_t type=rd32(c->edi+0x118), state=rd32(c->edi+0x6c);
+        if ((type==1 || type==2) && (state==5 || state==6)) {
+            vr_bonus[vr_bonus_count].trunk=trunk;
+            vr_bonus[vr_bonus_count++].item=c->edi;
+        }
+    }
+    if (pc==0x081657f5u && c->edi && trunk && rd32(c->edi+0xd94)==trunk)
+        vr_marks[rd8(c->edi+0x34)&1u]=trunk;
+    else
+        for (unsigned i=0;i<2;i++) if (vr_marks[i]==trunk) vr_marks[i]=0;
+    push32(c,pc);
+    vr_enqueue_fn(c);
+}
+/* The queue can invoke ServerDraw through more than one caller. Resolve
+ * the live shot slot again here so a recycled animation cannot match. */
+static int vr_live_impact_player(uint32_t trunk)
+{
+    uint32_t mgr=rd32(0x0a7117a8u);
+    if (!trunk || !mgr) return -1;
+    for (unsigned i=0;i<2;i++) {
+        uint32_t player=rd32(mgr+0x34+4*i);
+        if (player && rd8(player+0x34)==i && rd32(player+0xd94)==trunk) return (int)i;
+    }
+    return -1;
+}
+static void vr_server(CPU *c)
+{
+    uint32_t trunk=A32(0), pc=rd32(c->esp-4);
+    int tag = vr_bonus_count ? vr_bonus_prepare(trunk) : -1;
+    if (tag >= 2) {
+        int previous=vr_effect_tag;
+        vr_effect_tag=tag;
+        vr_effect_begin(tag);
+        push32(c,pc);
+        vr_server_fn(c);
+        vr_effect_tag=previous;
+        vr_signal(vr_active_sprites);
+        return;
+    }
+    int pl = vr_live_impact_player(trunk);
+    if (pl < 0 && pc==0x08290176u && trunk) {
+        if (trunk==vr_marks[0]) pl = 0;
+        else if (trunk==vr_marks[1]) pl = 1;
+    }
+    if (pl >= 0) {
+        /* Retain the original animation timing. The XR renderer uses only
+         * the shot direction to place both effects on the 499-unit plane. */
+        if (trunk == vr_shot_defer[pl] || !vr_shot_orig_valid[pl]) return;
+        const float plane[3] = {0.f, 0.f, -499.f};
+        vr_send_impact_pose(pl, vr_shot_orig[pl], plane, 1);
+        int prev_trunk = vr_effect_tag;
+        vr_effect_tag = pl;
+        vr_signal(H4_IMPACT | (pl ? H4_IMPACT_P2 : 0u));
+        push32(c,pc);
+        vr_server_fn(c);
+        vr_effect_tag = prev_trunk;
+        vr_signal(vr_active_sprites);
+        return;
+    }
+    push32(c,pc);
+    vr_server_fn(c);
+}
+
+static int vr_active_reflect_env = -1;
+
+static int vr_reflect_mode(int env_id)
+{
+    uint32_t mgr = rd32(0x0a71172cu);
+    if (!mgr || env_id < 0) return 0;
+    for (unsigned i = 0; i < 3u; ++i) {
+        uint32_t base = mgr + 0x34u + 0x48u * i;
+        if (rd32(base) && rd32(base + 0x04u) && (int)rd32(base + 0x0cu) == env_id) {
+            uint32_t type = rd32(base + 0x08u);
+            return (type == 4u) ? 2 : 1;
+        }
+    }
+    return 0;
+}
+
+static void vr_pass(int id, int enter)
+{
+    unsigned flags = 0;
+    if (enter && (id == -1 || id == 0)) {
+        vr_active_reflect_env = -1;
+        uint32_t player = rd32(0x0a7117a8u);
+        flags = H4_FRAME;
+        /* Same active-game state used by high_scores. Attract sequences also
+         * draw the full sprite pass, so their presence alone is insufficient. */
+        uint32_t game = rd32(0x0a7117f8u);
+        if (player && game && rd32(game + 0x34u) == 3 && !is_intro_text_cutscene())
+            flags |= H4_PLAYING;
+        if (player && rd32(player + 0x40u)) flags |= H4_HOLD;
+        if (vr_movie_quad) flags |= H4_MOVIE;
+        if (vr_choices) flags |= H4_BRANCH;
+        if (rd32(0x0a711750u)) flags |= H4_ATTRACT;
+    } else if (id == 15 || id == 16) {
+        flags = enter ? H4_SPRITES : 0;
+        if (!enter) { vr_effect_spangle_count = 0; vr_effect_tag = -1; }
+    } else if (enter) {
+        int rmode = vr_reflect_mode(id);
+        if (!rmode) return;
+        vr_active_reflect_env = id;
+        flags = (rmode == 1) ? H4_REFLECT_MIRROR : H4_REFLECT_COPY;
+    } else if (id == vr_active_reflect_env) {
+        vr_active_reflect_env = -1;
+        flags = 0;
+    } else return;
+    vr_active_sprites=flags & H4_SPRITES;
+    vr_signal(flags);
+}
+
+static void vr_branch_draw(CPU *c)
+{
+    vr_choices = 1;
+    push32(c, rd32(c->esp - 4));
+    vr_branch(c);
+}
+
+/* Animated CCsPlayer notices can switch UV cells and quad counts every tick.
+ * Keep a plane per active player sprite, independent of texture and frame index.
+ * Filter rapid opacity changes only on consecutive frames of a notice. */
+typedef struct { uint32_t owner, tick, z; } NoticePlane;
+static NoticePlane vr_planes[64];
+
+static uint32_t vr_notice_depth(uint32_t owner, uint32_t z)
+{
+    NoticePlane *free_slot = NULL;
+    for (unsigned i = 0; i < 64; ++i) {
+        NoticePlane *p = &vr_planes[i];
+        if (!p->owner || vr_tick - p->tick > 1u) {
+            if (!free_slot) free_slot = p;
+        } else if (p->owner == owner) {
+            p->tick = vr_tick;
+            return p->z;
+        }
+    }
+    if (free_slot) *free_slot = (NoticePlane){owner,vr_tick,z};
+    return z;
+}
+
+#include "hotd4_bonus_fly_fix.h"
+
+static void vr_bonus_pose_job(void *arg)
+{
+    stereo_hotd4_bonus_anchor((const H4BonusAnchor *)arg);
+    free(arg);
+}
+
+static int vr_bonus_prepare(uint32_t trunk)
+{
+    for (unsigned i=0;i<vr_bonus_count;++i) {
+        if (vr_bonus[i].trunk != trunk) continue;
+        uint32_t item=vr_bonus[i].item, pos=rd32(item+0x7c), list=rd32(item+0x78);
+        uint32_t state=rd32(item+0x6c), type=rd32(item+0x118);
+        if (!pos || !list || rd32(list)!=trunk || (state!=5 && state!=6) ||
+            (type!=1 && type!=2)) return -1;
+        H4BonusAnchor a={i+1,rdss(pos+0x30),rdss(pos+0x34),200.f-rdss(pos+0x38)};
+        if (!(a.depth>.01f) || !isfinite(a.depth)) return -1;
+        /* State 6 keeps drawing after the calculator has been released.
+         * Sample the icon again for the whole sparkle, including empty stacks. */
+        if (state==6) a.blend=1.f;
+        else for (unsigned j=0;j<BONUS_MAX_SLOTS;++j) {
+            BonusFlySlot *slot=&g_bonus_slots[j];
+            if (slot->item==item && slot->calc && slot->calc==rd32(item+0x168)) {
+                a.blend=hotd4_bonus_settle(slot->elapsed);
+                break;
+            }
+        }
+        float x,y;
+        hotd4_bonus_compute_target(type,rd32(item+0x16c)&1u,1.f,&x,&y);
+        a.nx=x*g_bonus_env15_p0;
+        a.ny=y*g_bonus_env15_p5;
+        if (glq_active()) {
+            H4BonusAnchor *copy=malloc(sizeof *copy);
+            if (!copy) return -1;
+            *copy=a;
+            glq_job(vr_bonus_pose_job,copy);
+        } else stereo_hotd4_bonus_anchor(&a);
+        return (int)i+2;
+    }
+    return -1;
+}
+
+static unsigned vr_part;
+typedef struct { uint32_t owner,tick,alpha[4]; } NoticeFade;
+static NoticeFade fades[512];
+static void vr_sprite_draw(CPU *c)
+{
+    unsigned prior_part=vr_part;
+    vr_part=0;
+    const uint32_t caller = rd32(c->esp - 4);
+    const unsigned owner = vr_sprite_va;
+    vr_sprite_va = 0;
+    switch (caller) {
+    case 0x0816bf3a: case 0x0816bf49: case 0x0816bf62: case 0x0816bf71:
+    case 0x0816bf8c: /* grab, shake, pushed down */
+    case 0x081653e1: case 0x081688d5: /* player feedback and banners */
+        vr_sprite_va = c->eax;
+        break;
+    case 0x08175c46: /* Info telop only, never the attract screen */
+        if (c->eax && rd32(c->eax + 0xec) == 0) vr_sprite_va = c->eax;
+        break;
+    }
+    push32(c, caller);
+    int prev_bonus_ctx = hotd4_bonus_sprite_enter(caller, c->eax);
+    vr_sprite(c);
+    hotd4_bonus_sprite_leave(prev_bonus_ctx);
+    vr_sprite_va = owner;
+    vr_part=prior_part;
+}
+
+/* Sofdec may submit an offset or overscanned movie, even when the XR
+ * panel already matches the aim border. Fit only the screen movie to the
+ * VR profile's 640x480 canvas; do not touch UVs, Z, matte or subtitles. */
+static int vr_movie_bounds(uint32_t ptr, float xy[8])
+{
+    float lo[2] = {1e9f,1e9f}, hi[2] = {-1e9f,-1e9f};
+    const float extent[2] = {640.f,480.f};
+    for (int j=0; j<4; ++j) for (int a=0; a<2; ++a) {
+        float v = rdss(ptr + j*24 + a*4);
+        if (!isfinite(v)) return 0;
+        xy[2*j+a] = v;
+        lo[a] = fminf(lo[a],v);
+        hi[a] = fmaxf(hi[a],v);
+    }
+    if (hi[0]-lo[0] < 1.f || hi[1]-lo[1] < 1.f) return 0;
+    for (int a=0; a<2; ++a) {
+        float size = hi[a]-lo[a], center = (lo[a]+hi[a])*.5f;
+        float scale = fabsf(size-extent[a]) < .001f ? 1.f : extent[a]/size;
+        for (int j=0; j<4; ++j)
+            wrss(ptr + j*24 + a*4, extent[a]*.5f + (xy[j*2+a]-center)*scale);
+    }
+    return 1;
+}
+
+static void vr_texture_vertices(CPU *c)
+{
+    float movie_xy[8];
+    int restore_movie = 0;
+    uint32_t caller = rd32(c->esp - 4), ptr = A32(0), saved[4], rgba[4];
+    int restore = 0;
+    if (ptr && A32(1) == 4 && caller == 0x0816c84eu)
+        hotd4_bonus_record_quad(ptr, A32(1));
+    if (ptr && A32(1) == 4 && A32(2) == 4) {
+        if (caller == 0x08172ae5u) {
+            vr_movie_quad = 1;
+            restore_movie = vr_movie_bounds(ptr, movie_xy);
+        }
+        if (caller == 0x0816c84eu && vr_sprite_va) {
+            unsigned part=vr_part++;
+            NoticeFade *f=&fades[(((vr_sprite_va>>2)*37u)+part)&511u];
+            int smooth=f->owner==vr_sprite_va && vr_tick-f->tick==1;
+            f->owner=vr_sprite_va; f->tick=vr_tick;
+            uint32_t z = vr_notice_depth(vr_sprite_va, rd32(ptr + 8));
+            for (unsigned j = 0; j < 4; ++j) {
+                uint32_t addr = ptr + 24*j + 8;
+                saved[j] = rd32(addr);
+                wr32(addr, z);
+                rgba[j]=rd32(addr+12);
+                unsigned a=rgba[j]>>24;
+                f->alpha[j]=smooth ? (3*f->alpha[j]+a+2)/4 : a;
+                wr32(addr+12,(rgba[j]&0xffffffu)|(f->alpha[j]<<24));
+            }
+            restore = 1;
+        }
+    }
+    push32(c, caller);
+    vr_vertices(c);
+    if (restore_movie)
+        for (int j=0; j<4; ++j) {
+            wrss(ptr + j*24, movie_xy[2*j]);
+            wrss(ptr + j*24 + 4, movie_xy[2*j+1]);
+        }
+    if (restore)
+        for (unsigned j = 0; j < 4; j++) {
+            wr32(ptr + 24*j + 8, saved[j]);
+            wr32(ptr + 24*j + 20, rgba[j]);
+        }
+}
+
+static void vr_install_feedback(void)
+{
+    const char *quad = "_Z27HyPrimitiveSetTextureVertexPK15KfTextureVertexii";
+    const char *sprite = "_ZN9CCsPlayer4DrawEP12KfMatrixNNGL";
+    const char *branch = "_ZN9CBRANCH004DrawEv";
+    const char *enqueue="_Z14HyAcroartsDrawP8AckTrunkPK12KfMatrixNNGLj";
+    const char *server="_ZN8AckTrunk10ServerDrawEv";
+    vr_enqueue_fn=dispatch_lifted(guest_symbol(enqueue));
+    vr_server_fn=dispatch_lifted(guest_symbol(server));
+    if (vr_enqueue_fn && vr_server_fn) {
+        guest_override(enqueue,vr_enqueue);
+        guest_override(server,vr_server);
+    }
+    fprintf(stderr,"[hotd4-xr] HUD lens 1.8107, separate impact hooks=%d\n",!!vr_enqueue_fn && !!vr_server_fn);
+    vr_vertices = dispatch_lifted(guest_symbol(quad));
+    vr_sprite = dispatch_lifted(guest_symbol(sprite));
+    vr_branch = dispatch_lifted(guest_symbol(branch));
+    if (vr_vertices) guest_override(quad, vr_texture_vertices);
+    if (vr_sprite) guest_override(sprite, vr_sprite_draw);
+    if (vr_branch) guest_override(branch, vr_branch_draw);
+    fprintf(stderr, "[hotd4-xr] film quad / stereo bars / stable notices / branch HUD (%d %d %d)\n",
+            !!vr_vertices, !!vr_sprite, !!vr_branch);
+}
+#endif
+
+#if defined(_WIN64) && defined(LINDBERGH_OPENXR)
+static HleHandler vr_begin_fn, vr_env_fn;
+static void vr_begin(CPU *c)
+{
+    vr_start_frame();
+    hotd4_bonus_begin_frame();
+    host_pace_override_fps((is_intro_text_cutscene() || stereo_h4_card_visible()) ? 30 : 0);
+    push32(c, rd32(c->esp - 4));
+    vr_begin_fn(c);
+}
+
+static void vr_env(CPU *c)
+{
+    int id = (int)c->edx;
+    int prev_env = vr_cur_env;
+    vr_cur_env = id;
+    if (id == 15) g_bonus_in_env15 = 1;
+    vr_pass(id, 1);
+    push32(c, rd32(c->esp - 4));
+    vr_env_fn(c);
+    vr_pass(id, 0);
+    if (id == 15) g_bonus_in_env15 = 0;
+    vr_cur_env = prev_env;
+}
+
+static void hotd4_vr_install(void)
+{
+    const char *env = "_ZN7CEnvMgr9RenderEnvEi";
+    vr_begin_fn = dispatch_lifted(guest_symbol("HySystemBeginFrame"));
+    vr_env_fn = dispatch_lifted(guest_symbol(env));
+    if (vr_begin_fn) guest_override("HySystemBeginFrame", vr_begin);
+    if (vr_env_fn) guest_override(env, vr_env);
+    vr_install_feedback();
+    hotd4_bonus_fly_install();
+    fprintf(stderr, "[hotd4-xr] reload voice fix (empty-only) installed=%d\n", install_reload_voice_fix());
+
+    const char *s_peff_calc = "_ZN11CPEffectMgr15CalcCommonParamEv";
+    const char *s_glare_calc = "_ZN9CGlareMgr15CalcCommonParamEv";
+    vr_peffect_calc_fn = dispatch_lifted(guest_symbol(s_peff_calc));
+    vr_glare_calc_fn = dispatch_lifted(guest_symbol(s_glare_calc));
+    if (vr_peffect_calc_fn) guest_override(s_peff_calc, vr_peffect_calc_common);
+    if (vr_glare_calc_fn) guest_override(s_glare_calc, vr_glare_calc_common);
+
+    const char *s_shot = "_ZN7CPlayer4ShotEv";
+    const char *s_texec = "_ZN8AckTrunk10ServerExecEf";
+    const char *s_tisend = "_ZN8AckTrunk5IsEndEv";
+    const char *s_attach = "_ZN21SpkSpangleSortManager13AttachSpangleEP14SpkSpangleBase";
+    const char *s_spprim = "_ZN19SpkSpanglePrimitive10ServerDrawEh";
+    const char *s_scan = "_ZN15CAttackColliMgr16ScanATKTYPE_LINEEN9__gnu_cxx17__normal_iteratorIP14CAttackRequestSt6vectorIS2_SaIS2_EEEE";
+    const char *s_pleff = "_ZN13CPlayerEffectC9EP6MlTaskPPS_iP12KfVectorNNGLS5_";
+    const char *s_effpl = "_ZN13CEffectPlayerC9EP6MlTaskiiP12KfMatrixNNGLi";
+    const char *s_cam = "_ZN8HyCamera9GetMatrixEP12KfMatrixNNGL";
+    vr_shot_fn = dispatch_lifted(guest_symbol(s_shot));
+    vr_trunk_exec_fn = dispatch_lifted(guest_symbol(s_texec));
+    vr_trunk_isend_fn = dispatch_lifted(guest_symbol(s_tisend));
+    vr_attach_spangle_fn = dispatch_lifted(guest_symbol(s_attach));
+    vr_spangle_prim_draw_fn = dispatch_lifted(guest_symbol(s_spprim));
+    vr_scan_line_fn = dispatch_lifted(guest_symbol(s_scan));
+    vr_pleff_ctor_fn = dispatch_lifted(guest_symbol(s_pleff));
+    vr_effpl_ctor_fn = dispatch_lifted(guest_symbol(s_effpl));
+    vr_cam_mat_fn = dispatch_lifted(guest_symbol(s_cam));
+    if (vr_shot_fn) guest_override(s_shot, vr_player_shot);
+    if (vr_trunk_exec_fn) guest_override(s_texec, vr_trunk_exec);
+    if (vr_trunk_isend_fn) guest_override(s_tisend, vr_trunk_isend);
+    if (vr_attach_spangle_fn) guest_override(s_attach, vr_attach_spangle);
+    if (vr_spangle_prim_draw_fn) guest_override(s_spprim, vr_spangle_prim_draw);
+    if (vr_scan_line_fn) guest_override(s_scan, vr_scan_line);
+    if (vr_pleff_ctor_fn) guest_override(s_pleff, vr_pleff_ctor);
+    if (vr_effpl_ctor_fn) guest_override(s_effpl, vr_effpl_ctor);
+    if (vr_cam_mat_fn) guest_override(s_cam, vr_cam_matrix);
+    fprintf(stderr, "[hotd4-xr] desktop-matched blur/glare (%d %d), per-player hit-depth layer (%d %d %d %d %d) deferred-spangle (%d %d %d %d)\n",
+            !!vr_peffect_calc_fn, !!vr_glare_calc_fn,
+            !!vr_shot_fn, !!vr_scan_line_fn, !!vr_pleff_ctor_fn, !!vr_effpl_ctor_fn, !!vr_cam_mat_fn,
+            !!vr_trunk_exec_fn, !!vr_trunk_isend_fn, !!vr_attach_spangle_fn, !!vr_spangle_prim_draw_fn);
+}
+#endif
+
 void sega_credit_options(uint32_t init, uint32_t config, uint32_t sound, uint32_t free_play_flag,
                          uint32_t text, uint32_t first, uint32_t last);
 
@@ -1269,6 +2100,9 @@ int main(int argc, char **argv)
     install_gun_reload_policy();
 #if defined(_WIN32) && defined(LINDBERGH_OPENXR)
     install_cutscene_pacing();
+#if defined(_WIN64)
+    hotd4_vr_install();
+#endif
 #endif
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
     install_movie_edges();
@@ -1292,6 +2126,8 @@ int main(int argc, char **argv)
 #if defined(_WIN64) && !defined(LINDBERGH_VULKAN)
     install_lighting();
     hotd4_install_hd_textures();
+    desktop_install_text_card_tracker();
+    glx_install_desktop_pbuffer_scale();
     install_hud();
 #endif
 #endif
@@ -1320,6 +2156,9 @@ int main(int argc, char **argv)
     }
     if (guest_override("_Z14GetAdjstGunPosPhS_ttP18GunAdjustValueTypei", h_gun_pos))
         fprintf(stderr, "[hotd4] aim: the gun is where the pointer is\n");
+#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    hotd4_bonus_fly_install();
+#endif
     if (guest_override("_Z16GetAdjstGunAccelPfS_ttP23GunAccelAdjustValueType", h_gun_accel))
         fprintf(stderr, "[hotd4] reload: the reload input shakes the gun\n");
     nn_culling_install("nnSetClipPlane",guest_symbol("nnSetClipPlane"),0x0a767c80u,0x0a767c94u,nn_culling_default_widen());

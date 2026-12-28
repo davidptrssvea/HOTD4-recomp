@@ -67,6 +67,7 @@ static struct {
     F(void, Uniform2iv, (GLint, GLsizei, const GLint *)) F(void, Uniform1f, (GLint, GLfloat))
     F(GLsync, FenceSync, (GLenum, GLbitfield)) F(GLenum, ClientWaitSync, (GLsync, GLbitfield, GLuint64))
     F(void, DeleteSync, (GLsync))
+    F(void, PixelStorei, (GLenum, GLint))
 #undef F
 } gl;
 
@@ -75,8 +76,8 @@ static GLuint prog_depth, smp_depth;    /* the world's depth, copied for the hea
 static GLint  u_depth_d, u_depth_layer, u_depth_size;
 static GLuint prog_screen[2], vao_screen, vbo_screen, smp_screen;   /* [0] a 2D texture, [1] a layer of an array */
 static GLint u_screen_mvp[2], u_screen_tex[2];
-static GLuint prog_panel;
-static GLint u_panel_mvp, u_panel_tex;
+static GLuint prog_panel, prog_border;
+static GLint u_panel_mvp, u_panel_tex, u_border_mvp;
 static GLint u_gun_mvp, u_gun_model, u_beam_mvp, u_beam_color, u_beam_shape;
 static int gun_verts;
 
@@ -131,7 +132,7 @@ int xo_init(void)
     L(GenSamplers) L(BindSampler) L(SamplerParameteri) L(ClearColor) L(DepthRangef) L(GetFloatv) L(Uniform2f)
     L(TexImage2D) L(GenTextures) L(TexParameteri)
     L(GenFramebuffers) L(BindFramebuffer) L(FramebufferTexture2D) L(ReadPixels) L(MapBufferRange) L(UnmapBuffer)
-    L(Uniform2iv) L(Uniform1f) L(FenceSync) L(ClientWaitSync) L(DeleteSync)
+    L(Uniform2iv) L(Uniform1f) L(FenceSync) L(ClientWaitSync) L(DeleteSync) L(PixelStorei)
 #undef L
     prog_gun = program(
         XO_GLSL "layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c;\n"
@@ -176,6 +177,20 @@ int xo_init(void)
         "void main() { o = texture(tex, t); }\n", "p", NULL, NULL);
     u_panel_mvp = gl.GetUniformLocation(prog_panel, "mvp");
     u_panel_tex = gl.GetUniformLocation(prog_panel, "tex");
+    prog_border = program(
+        XO_GLSL "layout(location=0) in vec2 p; uniform mat4 mvp; out vec2 uv;\n"
+        "void main() { uv = p; gl_Position = mvp * vec4(p, 0.0, 1.0); }\n",
+        XO_GLSL "precision highp float; in vec2 uv; out vec4 o;\n"
+        "void main() {\n"
+        "  vec2 dx = dFdx(uv), dy = dFdy(uv);\n"
+        "  vec2 pixel = max(sqrt(dx*dx + dy*dy), vec2(1e-7));\n"
+        "  vec2 edge = (vec2(1.0) - abs(uv)) / pixel;\n"
+        "  float d = min(edge.x, edge.y);\n"
+        "  if (d >= 1.5) discard;\n"
+        "  float coverage = 1.0 - smoothstep(0.5, 1.5, d);\n"
+        "  o = vec4(vec3(coverage), 1.0);\n"
+        "}\n", "p", NULL, NULL);
+    u_border_mvp = gl.GetUniformLocation(prog_border, "mvp");
     static const float quad[8] = { -1, -1, 1, -1, -1, 1, 1, 1 };
     gl.GenVertexArrays(1, &vao_screen);
     gl.GenBuffers(1, &vbo_screen);
@@ -515,6 +530,28 @@ void xo_label_upload(const unsigned char *rgba, int w, int h)
     gl.ActiveTexture((GLenum)unit);
 }
 void xo_draw_label(const float mvp[16], int w, int h) { draw_quad_tex(label_tex, mvp, w, h); }
+
+void xo_draw_aim_border(const float mvp[16], float aspect, int w, int h)
+{
+    if (!prog_border) return;
+    Saved s;
+    save(&s);
+    gl.Viewport(0, 0, w, h);
+    gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl.Disable(GL_DEPTH_TEST);
+    gl.Disable(GL_CULL_FACE);
+    gl.DepthMask(GL_FALSE);
+    gl.Enable(GL_BLEND);
+    /* Invert the background under the single-pixel stroke. Fractional
+     * coverage mixes the inverted RGB with the scene and keeps its alpha. */
+    gl.BlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
+    gl.UseProgram(prog_border);
+    gl.UniformMatrix4fv(u_border_mvp, 1, GL_FALSE, mvp);
+    (void)aspect; /* UV gradients already account for the projected aspect. */
+    gl.BindVertexArray(vao_screen);
+    gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    restore(&s);
+}
 
 #endif /* __ANDROID__ */
 

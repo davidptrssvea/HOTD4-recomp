@@ -294,7 +294,15 @@ static int fake_gun(void)
  * is worked from here too). Point the gun at a row and pull the trigger;
  * the game gets no input meanwhile. */
 static XpPanel menu;
-static float rates[16];
+static float rates[16], runtime_rates[16];
+static int n_runtime_rates;
+static int xr_rate_supported_by_runtime(int hz)
+{
+    if (n_runtime_rates <= 0) return 1;
+    for (int k = 0; k < n_runtime_rates; k++)
+        if (fabsf(runtime_rates[k] - (float)hz) < 0.5f) return 1;
+    return 0;
+}
 static int running_resolution, running_width;
 /* the gun's ray this frame (game units), what it reached two frames ago */
 static float probe_o[2][3], probe_d[2][3], aim_hit_t[2] = { -1, -1 }, aim_reach[2];   /* per player */
@@ -419,14 +427,29 @@ static void fps_update(XrTime now)
 static int menu_hit(const float p[3],const float d[3],float *u,float *v,float hit[3])
 {return xp_hit(&menu,p,d,u,v,hit);}
 
+static void xr_apply_fps_limit(XrDuration display_period)
+{
+    if (cfg.refresh > 0 && display_period > 0) {
+        double runtime_hz = 1e9 / (double)display_period;
+        if ((double)cfg.refresh < runtime_hz - 2.0) {
+            host_pace_fps(cfg.refresh);
+            return;
+        }
+    }
+    host_pace_fps(0);
+}
+
 static void menu_choose(int item)
 {
     const unsigned effects=xp_choose(&menu,&cfg,&gun_hand,item,rates,nrates);
     gameplay_options_set(cfg.offscreen_reload,cfg.blood_splatter);
     if(effects&XP_CROSSHAIR_CHANGED)stereo_show_game_sight(cfg.crosshair);
-    if(effects&XP_SCREEN_CHANGED)stereo_set_screen_distance(cfg.screen*cfg.scale);
+    if(effects&XP_SCREEN_CHANGED)stereo_set_xr_screen(cfg.screen, cfg.scale);
     if(effects&XP_HUD_CHANGED)stereo_set_hud_pitch((float)cfg.hud_pitch);
-    if((effects&XP_RATE_CHANGED)&&request_rate)request_rate(session,(float)cfg.refresh);
+    if(effects&XP_RATE_CHANGED) {
+        if(request_rate && xr_rate_supported_by_runtime(cfg.refresh)) request_rate(session,(float)cfg.refresh);
+        xr_apply_fps_limit(frame.predictedDisplayPeriod);
+    }
     if(effects&XP_RECENTER)anchor_pending=1;
     if(effects&XP_SAVE)cfg_save();
     if(effects&XP_RESTART)reset_game();
@@ -497,7 +520,7 @@ static int aim_gun(int h, int pl, XrTime t, int *trig, XoFrame *x, float *gx_, f
          * the enemy stands a metre away. */
         float xs_, ys_, ah[3] = { 0, 0, 0 }, at, ax[3];
         int flat = stereo_flat_frame() || stereo_cqc_active();
-        if (flat) at = d[2] < -1e-4f ? (-cfg.screen * cfg.scale - o[2]) / d[2] : -1;
+        if (flat) at = d[2] < -1e-4f ? (-H4_REFERENCE_METERS * cfg.scale - o[2]) / d[2] : -1;
         else if (aim_hit_t[pl] > 0) at = aim_hit_t[pl];
         else at = d[2] < -1e-4f ? (-cfg.aim * cfg.scale - o[2]) / d[2] : -1;
         for (int i = 0; i < 3; i++) ax[i] = o[i] + d[i] * at;
@@ -547,6 +570,7 @@ static int aim_gun(int h, int pl, XrTime t, int *trig, XoFrame *x, float *gx_, f
         float reach = 5.0f;
         if (aimed) reach = aim_reach[pl];
         for (int i = 0; i < 3; i++) x->end[i] = p[i] + d[i] * reach;
+        if (aimed && !menu.open) stereo_set_laser_end(pl, x->end, cfg.scale);
         x->beam = cfg.laser == LASER_ON;
         x->dot = aimed && cfg.laser != LASER_OFF;
         if (menu.open) {        /* the laser points at the panel; the game is not aimed at */
@@ -719,13 +743,24 @@ static int poll_events(void)
                     if (enumerate_rates) {
                         uint32_t n = 0;
                         if (XR_SUCCEEDED(enumerate_rates(session, 16, &n, rates))) {
+                            n_runtime_rates = (int)n;
+                            for (uint32_t k = 0; k < n; k++) runtime_rates[k] = rates[k];
                             nrates = (int)n;
+                            int has_60 = 0;
+                            for (int k = 0; k < nrates; k++) if (fabsf(rates[k] - 60.0f) < 0.5f) has_60 = 1;
+                            if (!has_60 && nrates < 16) {
+                                int pos = 0;
+                                while (pos < nrates && rates[pos] < 60.0f) pos++;
+                                for (int k = nrates; k > pos; k--) rates[k] = rates[k - 1];
+                                rates[pos] = 60.0f;
+                                nrates++;
+                            }
                             fprintf(stderr, "[xr] display rates:");
-                            for (uint32_t k = 0; k < n; k++) fprintf(stderr, " %.0f", rates[k]);
+                            for (int k = 0; k < nrates; k++) fprintf(stderr, " %.0f", rates[k]);
                             fprintf(stderr, "\n");
                         }
                     }
-                    if (request_rate && cfg.refresh) {
+                    if (request_rate && cfg.refresh && xr_rate_supported_by_runtime(cfg.refresh)) {
                         XrResult r = request_rate(session, (float)cfg.refresh);
                         fprintf(stderr, "[xr] asked for %d Hz: %d\n", cfg.refresh, (int)r);
                     }
@@ -1015,7 +1050,7 @@ int xr_init(void)
     overlay_ok = xo_init();
     stereo_set_aim_hook(aim_probe);
     stereo_eye_size((int)w, (int)h);
-    stereo_set_screen_distance(cfg.screen * cfg.scale);
+    stereo_set_xr_screen(cfg.screen, cfg.scale);
     stereo_set_hud_pitch((float)cfg.hud_pitch);
     stereo_start();
     gun_hand = cfg.left_handed ? HAND_L : HAND_R;
@@ -1105,6 +1140,7 @@ void xr_frame_begin(void)
     XrFrameBeginInfo bi = { XR_TYPE_FRAME_BEGIN_INFO };
     if (XR_FAILED(xrBeginFrame(session, &bi))) return;
     host_display_timing(frame.predictedDisplayTime, frame.predictedDisplayPeriod);
+    xr_apply_fps_limit(frame.predictedDisplayPeriod);
     in_frame = 1;
 
     XrViewLocateInfo vl = { XR_TYPE_VIEW_LOCATE_INFO };
@@ -1170,6 +1206,7 @@ void xr_frame_begin(void)
             fov[i].angleDown = -atanf(ty); fov[i].angleUp = atanf(ty);
             float m[16];
             view_matrix(views[i].pose, m);
+            if (!i) stereo_set_aim_border(overlay_ok && cfg.show_aim_border && !menu.open);
             stereo_set_eye(i, m, tx, tx, ty, ty);
             /* the same eye seen from the head (between the eyes, facing as
              * they do): a HUD that follows the head is placed through it */
@@ -1277,6 +1314,23 @@ static void aim_probe(void)
     }
 }
 
+/* Both the video and the aim border use the very same world-anchored
+ * rectangle. In particular, neither inherits a head-locked HUD offset. */
+static float xr_aim_screen_matrix(XrPosef pose, float tx, float ty, float m[16])
+{
+    float hw, hh, d, view[16], place[16]={0}, proj[16]={0};
+    const float n=.02f, far_z=1000.f;
+    stereo_screen(&hw, &hh, &d);
+    if (!(hw>0.f && hh>0.f && d>0.f && tx>0.f && ty>0.f)) return 0.f;
+    place[0]=hw; place[5]=hh; place[10]=1.f; place[14]=-d; place[15]=1.f;
+    view_matrix(pose,view);
+    proj[0]=1.f/tx; proj[5]=1.f/ty; proj[10]=-(far_z+n)/(far_z-n);
+    proj[11]=-1.f; proj[14]=-2.f*far_z*n/(far_z-n);
+    mat4_mul(m,view,place);
+    mat4_mul(m,proj,m);
+    return hw/hh;
+}
+
 void xr_frame_end(void)
 {
     if (!in_frame) return;
@@ -1309,19 +1363,9 @@ void xr_frame_end(void)
             else gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, stereo_eye_texture(i), 0);
             gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, e->fb[e->acquired]);
             if (flat && overlay_ok) {
-                /* a menu: the game's flat picture, on the screen in front of the player */
-                float hw, hh, d, place[16], view[16], proj[16], m[16], n = 0.02f, clip_far = 1000.0f;
-                stereo_screen(&hw, &hh, &d);
-                memset(place, 0, sizeof place);
-                place[0] = hw; place[5] = hh; place[10] = 1; place[14] = -d; place[15] = 1;
-                view_matrix(views[i].pose, view);
-                float tx = tanf(fov[i].angleRight), ty = tanf(fov[i].angleUp);
-                memset(proj, 0, sizeof proj);
-                proj[0] = 1 / tx; proj[5] = 1 / ty; proj[10] = -(clip_far + n) / (clip_far - n);
-                proj[11] = -1; proj[14] = -2 * clip_far * n / (clip_far - n);
-                mat4_mul(m, view, place);
-                mat4_mul(m, proj, m);
-                xo_draw_screen(m, layers ? layers : stereo_eye_texture(0), layers != 0, (int)e->w, (int)e->h);
+                float m[16];
+                if (xr_aim_screen_matrix(views[i].pose, tanf(fov[i].angleRight), tanf(fov[i].angleUp), m))
+                    xo_draw_screen(m, layers ? layers : stereo_eye_texture(0), layers != 0, (int)e->w, (int)e->h);
             } else
                 gl.BlitFramebuffer(0, 0, (GLint)e->w, (GLint)e->h, 0, 0, (GLint)e->w, (GLint)e->h,
                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);

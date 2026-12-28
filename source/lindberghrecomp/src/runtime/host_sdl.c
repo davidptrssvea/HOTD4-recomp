@@ -144,7 +144,7 @@ static GameViewport fit_game_viewport(int draw_w, int draw_h)
     if(picture_w>0 && picture_h>0)aspect=(float)picture_w/picture_h;
 #endif
     const float drawable_aspect = (float)draw_w / draw_h;
-    if (fabsf(drawable_aspect - aspect) > 0.01f) {
+    if (fabsf(drawable_aspect - aspect) > 0.002f) {
         if (drawable_aspect > aspect) viewport.w = (int)(draw_h * aspect + 0.5f);
         else viewport.h = (int)(draw_w / aspect + 0.5f);
         viewport.x = (draw_w - viewport.w) / 2;
@@ -152,6 +152,10 @@ static GameViewport fit_game_viewport(int draw_w, int draw_h)
     }
     return viewport;
 }
+
+#if !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+static void host_refresh_window_viewport(int on_gl_thread);
+#endif
 
 static void to_game(int *x, int *y)
 {
@@ -1141,6 +1145,10 @@ static void pump(void)
                 fprintf(stderr, "[window] resized to %dx%d\n", e.window.data1, e.window.data2);
                 { int pw, ph; picture_size(&pw, &ph); host_mac_fix_surface(g_win.win, pw, ph); }
             }
+#elif !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+            if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED && g_win.gl) {
+                host_refresh_window_viewport(0);
+            }
 #endif
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
                 fprintf(stderr, "[window] focus gained\n");
@@ -1680,15 +1688,18 @@ static double since_mark(void)
  * too fast hidden, twice on a 120 Hz display. host_pace_fps(60) holds each
  * frame to its share of a second here instead; LINDBERGH_UNPACED=1 lifts it,
  * for fast test runs. */
-static int g_pace_fps;
+static volatile int g_pace_fps;
+static volatile int g_pace_override_fps;
 void host_pace_fps(int fps) { g_pace_fps = fps; }
+void host_pace_override_fps(int fps) { g_pace_override_fps = fps; }
 static void pace(void)
 {
     static int off = -1;
     if (off < 0) off = env_int("LINDBERGH_UNPACED", 0) != 0;
-    if (off || g_pace_fps <= 0) return;
+    int fps = g_pace_override_fps > 0 ? g_pace_override_fps : g_pace_fps;
+    if (off || fps <= 0) return;
     static Uint64 next;
-    Uint64 f = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter(), period = f / (Uint64)g_pace_fps;
+    Uint64 f = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter(), period = f / (Uint64)fps;
     if (!next || now > next + period) next = now;      /* first frame, or fell behind: no catching up */
     while (now < next) {
         Uint64 left_ms = (next - now) * 1000 / f;
@@ -1780,11 +1791,51 @@ void host_viewport_unscale(int rect[4])
     GLint framebuffer = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
     if (framebuffer || g_vp_w <= 0 || g_vp_h <= 0 || g_win.w <= 0 || g_win.h <= 0) return;
+    /* Leave unscaled small passes (<320x240) untouched to mirror host_viewport_scale.
+     * Do not reject negative x/y: HUD passes like arcade credits use y=-4 and 3D ammo
+     * viewports extend past the screen edges. */
+    int uw = (int)lround(rect[2] * (double)g_win.w / g_vp_w);
+    int uh = (int)lround(rect[3] * (double)g_win.h / g_vp_h);
+    if (uw < 318 || uh < 238) return;
     rect[0] = (int)lround((rect[0] - g_vp_x) * (double)g_win.w / g_vp_w);
     rect[1] = (int)lround((rect[1] - g_vp_y) * (double)g_win.h / g_vp_h);
-    rect[2] = (int)lround(rect[2] * (double)g_win.w / g_vp_w);
-    rect[3] = (int)lround(rect[3] * (double)g_win.h / g_vp_h);
+    rect[2] = uw;
+    rect[3] = uh;
 }
+
+#if !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+static void host_refresh_window_viewport(int on_gl_thread)
+{
+    if (!g_win.win || !g_win.gl || g_win.w <= 0 || g_win.h <= 0 || stereo_enabled())
+        return;
+    if (!on_gl_thread && glq_active()) return;
+
+    int draw_w = 0, draw_h = 0;
+    SDL_GL_GetDrawableSize(g_win.win, &draw_w, &draw_h);
+    if (draw_w <= 0 || draw_h <= 0) return;
+
+    GameViewport fitted = fit_game_viewport(draw_w, draw_h);
+    if (fitted.x == g_vp_x && fitted.y == g_vp_y && fitted.w == g_vp_w && fitted.h == g_vp_h)
+        return;
+
+    GLint fb = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+    if (fb == 0) {
+        GLint vp[4], sc[4];
+        glGetIntegerv(GL_VIEWPORT, vp);
+        glGetIntegerv(GL_SCISSOR_BOX, sc);
+        host_viewport_unscale(vp);
+        host_viewport_unscale(sc);
+        g_vp_x = fitted.x; g_vp_y = fitted.y; g_vp_w = fitted.w; g_vp_h = fitted.h;
+        host_viewport_scale(&vp[0], &vp[1], &vp[2], &vp[3]);
+        host_viewport_scale(&sc[0], &sc[1], &sc[2], &sc[3]);
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+        glScissor(sc[0], sc[1], sc[2], sc[3]);
+    } else {
+        g_vp_x = fitted.x; g_vp_y = fitted.y; g_vp_w = fitted.w; g_vp_h = fitted.h;
+    }
+}
+#endif
 
 static void draw_4k_crosshair(float cx, float cy, float scale, int reloading)
 {
@@ -1930,7 +1981,7 @@ static void draw_player_crosshair(int win_w, int win_h, int player)
     glPushMatrix();
     glLoadIdentity();
 
-    float base_scale = (float)win_h / 1080.0f;
+    float base_scale = (float)vp_h / 1080.0f;
     if (base_scale < 1.0f) base_scale = 1.0f;
     else if (base_scale > 2.2f) base_scale = 2.2f;
 
@@ -2511,8 +2562,20 @@ static void pause_draw(PauseMenu *menu)
         SDL_GL_SwapWindow(g_win.win);
         return;
     }
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
     glColor3f(0.42f, 0.42f, 0.42f);
-    pause_quad(0, 0, w, h, 1);
+    GameViewport src = fit_game_viewport(menu->frame_width, menu->frame_height);
+    GameViewport dst = fit_game_viewport(w, h);
+    float u0 = (float)src.x / menu->frame_width, u1 = (float)(src.x + src.w) / menu->frame_width;
+    float v0 = (float)src.y / menu->frame_height, v1 = (float)(src.y + src.h) / menu->frame_height;
+    float dy = (float)(h - dst.y - dst.h);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u0, v1); glVertex2f((float)dst.x, dy);
+    glTexCoord2f(u1, v1); glVertex2f((float)(dst.x + dst.w), dy);
+    glTexCoord2f(u1, v0); glVertex2f((float)(dst.x + dst.w), dy + (float)dst.h);
+    glTexCoord2f(u0, v0); glVertex2f((float)dst.x, dy + (float)dst.h);
+    glEnd();
     if(menu->settings_page==5){high_scores_draw(menu,w,h);sinden_border_draw(w,h);SDL_GL_SwapWindow(g_win.win);return;}
     if(menu->settings_page==4){controls_draw(menu,w,h);sinden_border_draw(w,h);SDL_GL_SwapWindow(g_win.win);return;}
     if(menu->settings_page==3){
@@ -2856,6 +2919,9 @@ static int hotd4_pause_loop(int w, int h)
     glPopAttrib();
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
     glUseProgram((GLuint)program);
+#if !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    host_refresh_window_viewport(1);
+#endif
     if (action == RESUME || action == PAUSE_UNAVAILABLE) {
         host_audio_pause_devices(0);
         host_guest_clock_pause(0);
@@ -2906,6 +2972,9 @@ static void frame_gl(void *arg)
         /* Present the window's own framebuffer whatever the game left bound:
          * it ends a frame with one of its offscreen FBOs current, which the
          * Lindbergh's driver ignored at swap and Apple's does not. */
+#if !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+        host_refresh_window_viewport(1);
+#endif
         GLint fb = 0;
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
         if (fb) glBindFramebuffer(GL_FRAMEBUFFER, 0);

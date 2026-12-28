@@ -94,7 +94,25 @@ static int ensure_window(void)
 
 /* ---- pbuffers ---- */
 #define MAX_PB 32
-static struct { GLuint fb, color, depth; int w, h, depth_tex; } g_pb[MAX_PB];
+static struct { GLuint fb, color, depth; int w, h, phys_w, phys_h, depth_tex; float sx, sy; } g_pb[MAX_PB];
+#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+#include <math.h>
+static int g_desktop_pb_scale_enabled;
+#define MAX_PB_COPY_SCALED 64
+static struct { GLuint tex; float kx, ky; int tw, th; } g_pb_copy_scaled[MAX_PB_COPY_SCALED];
+static unsigned g_npb_copy_scaled;
+static int pb_copy_find(GLuint tex)
+{
+    for (unsigned i = 0; i < g_npb_copy_scaled; i++)
+        if (g_pb_copy_scaled[i].tex == tex) return (int)i;
+    return -1;
+}
+static void pb_copy_forget(GLuint tex)
+{
+    int i = pb_copy_find(tex);
+    if (i >= 0) g_pb_copy_scaled[i] = g_pb_copy_scaled[--g_npb_copy_scaled];
+}
+#endif
 
 static int pb_index(uint32_t tok)
 {
@@ -143,14 +161,37 @@ static uint32_t pb_create(int w, int h)
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fb);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
     glGetIntegerv(GL_RENDERBUFFER_BINDING, &prev_rb);
+    int phys_w = w, phys_h = h;
+    float sx = 1.0f, sy = 1.0f;
+#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+    if (g_desktop_pb_scale_enabled && !stereo_enabled() && w >= 256 && h >= 256) {
+        int win_w = 0, win_h = 0;
+        lindbergh_window_size(&win_w, &win_h);
+        GLint max_tex = 4096;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_tex);
+        if (max_tex > 8192) max_tex = 8192;
+        float max_sx = (float)max_tex / (float)(w > 1024 ? w : 1024);
+        float max_sy = (float)max_tex / (float)(h > 1024 ? h : 1024);
+        if (win_w > w) sx = (float)win_w / (float)w;
+        if (win_h > h) sy = (float)win_h / (float)h;
+        if (sx > max_sx) sx = max_sx;
+        if (sy > max_sy) sy = max_sy;
+        if (sx < 1.0f) sx = 1.0f;
+        if (sy < 1.0f) sy = 1.0f;
+        phys_w = (int)lroundf((float)w * sx);
+        phys_h = (int)lroundf((float)h * sy);
+        sx = (float)phys_w / (float)w;
+        sy = (float)phys_h / (float)h;
+    }
+#endif
     glGenFramebuffers(1, &g_pb[i].fb);
     glGenTextures(1, &g_pb[i].color);
     glBindTexture(GL_TEXTURE_2D, g_pb[i].color);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     if (g_pb_color_bits > 8)
-        glTexImage2D(GL_TEXTURE_2D, 0, g_pb_color_bits > 16 ? 0x8814 /* GL_RGBA32F */ : 0x881A /* GL_RGBA16F */, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, g_pb_color_bits > 16 ? 0x8814 /* GL_RGBA32F */ : 0x881A /* GL_RGBA16F */, phys_w, phys_h, 0, GL_RGBA, GL_FLOAT, NULL);
     else
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, phys_w, phys_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glBindFramebuffer(GL_FRAMEBUFFER, g_pb[i].fb);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_pb[i].color, 0);
 #ifdef LINDBERGH_GL4ES
@@ -161,13 +202,13 @@ static uint32_t pb_create(int w, int h)
     glBindTexture(GL_TEXTURE_2D, g_pb[i].depth);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, w, h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, phys_w, phys_h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_pb[i].depth, 0);
     g_pb[i].depth_tex = 1;
 #else
     glGenRenderbuffers(1, &g_pb[i].depth);
     glBindRenderbuffer(GL_RENDERBUFFER, g_pb[i].depth);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, phys_w, phys_h);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_pb[i].depth);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, g_pb[i].depth);
 #endif
@@ -175,9 +216,14 @@ static uint32_t pb_create(int w, int h)
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fb);
     glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
     glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prev_rb);
-    g_pb[i].w = w; g_pb[i].h = h;
-    fprintf(stderr, "[glX] pbuffer %d: %dx%d%s%s\n", i, w, h, g_pb_color_bits > 8 ? ", float" : "",
-            st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
+    g_pb[i].w = w; g_pb[i].h = h; g_pb[i].phys_w = phys_w; g_pb[i].phys_h = phys_h;
+    g_pb[i].sx = sx; g_pb[i].sy = sy;
+    if (phys_w != w || phys_h != h)
+        fprintf(stderr, "[glX] pbuffer %d: %dx%d -> %dx%d (scale %.2fx%.2f)%s%s\n", i, w, h, phys_w, phys_h, sx, sy,
+                g_pb_color_bits > 8 ? ", float" : "", st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
+    else
+        fprintf(stderr, "[glX] pbuffer %d: %dx%d%s%s\n", i, w, h, g_pb_color_bits > 8 ? ", float" : "",
+                st == GL_FRAMEBUFFER_COMPLETE ? "" : " (incomplete framebuffer)");
     return TOK_PBUFFER | (uint32_t)i;
 }
 
@@ -245,16 +291,21 @@ static void h_glXMakeCurrent(CPU *c)
     if (!ensure_window()) { RET(0); return; }
     int i = pb_index(A32(1));
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
-    /* Pbuffers use cabinet pixels; the desktop window uses the fitted
-     * presentation viewport. A shared GL context must not carry physical
-     * window coordinates into the next pbuffer (or vice versa). */
     int width,height;lindbergh_window_size(&width,&height);
-    int map_view=!stereo_enabled() && height>0 && width*3==height*4;
-    int changing_window=(g_drawable_pb==0)!=(i<=0);
+    int map_view=!stereo_enabled() && width>0 && height>0;
+    int next_pb = i > 0 ? i : 0;
+    int changing_drawable = (g_drawable_pb != next_pb);
     GLint viewport[4],scissor[4];
-    if(map_view && changing_window){
+    if(map_view && changing_drawable){
         glGetIntegerv(GL_VIEWPORT,viewport);glGetIntegerv(GL_SCISSOR_BOX,scissor);
         if(!g_drawable_pb){host_viewport_unscale(viewport);host_viewport_unscale(scissor);}
+        else if(g_pb[g_drawable_pb].sx > 1.001f || g_pb[g_drawable_pb].sy > 1.001f){
+            float isx = 1.0f / g_pb[g_drawable_pb].sx, isy = 1.0f / g_pb[g_drawable_pb].sy;
+            viewport[0]=(int)lroundf(viewport[0]*isx); viewport[1]=(int)lroundf(viewport[1]*isy);
+            viewport[2]=(int)lroundf(viewport[2]*isx); viewport[3]=(int)lroundf(viewport[3]*isy);
+            scissor[0]=(int)lroundf(scissor[0]*isx); scissor[1]=(int)lroundf(scissor[1]*isy);
+            scissor[2]=(int)lroundf(scissor[2]*isx); scissor[3]=(int)lroundf(scissor[3]*isy);
+        }
     }
 #endif
     g_drawable_pb = i > 0 ? i : 0;
@@ -270,10 +321,16 @@ static void h_glXMakeCurrent(CPU *c)
     if (stereo_enabled()) stereo_bind_window();
     else glBindFramebuffer(GL_FRAMEBUFFER, i > 0 ? g_pb[i].fb : 0);
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
-    if(map_view && changing_window){
+    if(map_view && changing_drawable){
         if(!g_drawable_pb){
             host_viewport_scale(&viewport[0],&viewport[1],&viewport[2],&viewport[3]);
             host_viewport_scale(&scissor[0],&scissor[1],&scissor[2],&scissor[3]);
+        } else if(g_pb[g_drawable_pb].sx > 1.001f || g_pb[g_drawable_pb].sy > 1.001f){
+            float sx = g_pb[g_drawable_pb].sx, sy = g_pb[g_drawable_pb].sy;
+            viewport[0]=(int)lroundf(viewport[0]*sx); viewport[1]=(int)lroundf(viewport[1]*sy);
+            viewport[2]=(int)lroundf(viewport[2]*sx); viewport[3]=(int)lroundf(viewport[3]*sy);
+            scissor[0]=(int)lroundf(scissor[0]*sx); scissor[1]=(int)lroundf(scissor[1]*sy);
+            scissor[2]=(int)lroundf(scissor[2]*sx); scissor[3]=(int)lroundf(scissor[3]*sy);
         }
         glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
         glScissor(scissor[0],scissor[1],scissor[2],scissor[3]);
@@ -476,6 +533,130 @@ static void h_x_protocol(CPU *c)
     if (!said++) fprintf(stderr, "[X] raw protocol call reached; answering failure\n");
     RET(0);
 }
+
+#if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
+static HleHandler g_orig_pb_viewport, g_orig_pb_scissor, g_orig_pb_copy_sub, g_orig_pb_teximage, g_orig_pb_deltex;
+static int active_pb_scale(float *sx, float *sy, int *pw, int *ph)
+{
+    if (!g_desktop_pb_scale_enabled || stereo_enabled() || g_drawable_pb <= 0 || g_drawable_pb >= MAX_PB) return 0;
+    if (!g_pb[g_drawable_pb].fb) return 0;
+    if (g_pb[g_drawable_pb].sx <= 1.001f && g_pb[g_drawable_pb].sy <= 1.001f) return 0;
+    GLint fb = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+    if ((GLuint)fb != g_pb[g_drawable_pb].fb) return 0;
+    if (sx) *sx = g_pb[g_drawable_pb].sx;
+    if (sy) *sy = g_pb[g_drawable_pb].sy;
+    if (pw) *pw = g_pb[g_drawable_pb].phys_w;
+    if (ph) *ph = g_pb[g_drawable_pb].phys_h;
+    return 1;
+}
+static void w_pb_viewport(CPU *c)
+{
+    float sx, sy;
+    if (active_pb_scale(&sx, &sy, NULL, NULL)) {
+        glViewport((GLint)lroundf((float)AI32(0) * sx), (GLint)lroundf((float)AI32(1) * sy),
+                   (GLsizei)lroundf((float)AI32(2) * sx), (GLsizei)lroundf((float)AI32(3) * sy));
+        return;
+    }
+    g_orig_pb_viewport(c);
+}
+static void w_pb_scissor(CPU *c)
+{
+    float sx, sy;
+    if (active_pb_scale(&sx, &sy, NULL, NULL)) {
+        glScissor((GLint)lroundf((float)AI32(0) * sx), (GLint)lroundf((float)AI32(1) * sy),
+                  (GLsizei)lroundf((float)AI32(2) * sx), (GLsizei)lroundf((float)AI32(3) * sy));
+        return;
+    }
+    g_orig_pb_scissor(c);
+}
+static void w_pb_copy_sub(CPU *c)
+{
+    float sx, sy;
+    int pw = 0, ph = 0;
+    GLenum target = A32(0);
+    GLint level = AI32(1);
+    if (target == GL_TEXTURE_2D && level == 0 && active_pb_scale(&sx, &sy, &pw, &ph)) {
+        GLint bound = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+        if (bound > 0) {
+            GLuint tex = (GLuint)bound;
+            int idx = pb_copy_find(tex);
+            int tw = 0, th = 0;
+            if (idx < 0 || fabsf(g_pb_copy_scaled[idx].kx - sx) > 0.01f || fabsf(g_pb_copy_scaled[idx].ky - sy) > 0.01f) {
+                GLint cur_w = 0, cur_h = 0, ifmt = GL_RGBA8;
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &cur_w);
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &cur_h);
+                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
+                int base_w = (idx >= 0 && g_pb_copy_scaled[idx].kx > 0.0f) ? (int)lroundf((float)cur_w / g_pb_copy_scaled[idx].kx) : cur_w;
+                int base_h = (idx >= 0 && g_pb_copy_scaled[idx].ky > 0.0f) ? (int)lroundf((float)cur_h / g_pb_copy_scaled[idx].ky) : cur_h;
+                if (base_w > 0 && base_h > 0) {
+                    tw = (int)lroundf((float)base_w * sx);
+                    th = (int)lroundf((float)base_h * sy);
+                    GLint max_tex = 4096;
+                    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_tex);
+                    if (tw <= max_tex && th <= max_tex) {
+                        glTexImage2D(GL_TEXTURE_2D, 0, ifmt ? ifmt : GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                        if (idx < 0 && g_npb_copy_scaled < MAX_PB_COPY_SCALED) idx = (int)g_npb_copy_scaled++;
+                        if (idx >= 0) { g_pb_copy_scaled[idx].tex = tex; g_pb_copy_scaled[idx].kx = sx; g_pb_copy_scaled[idx].ky = sy; g_pb_copy_scaled[idx].tw = tw; g_pb_copy_scaled[idx].th = th; }
+                    } else {
+                        idx = -1;
+                    }
+                }
+            }
+            if (idx >= 0) {
+                int xoff = (int)lroundf((float)AI32(2) * sx), yoff = (int)lroundf((float)AI32(3) * sy);
+                int x = (int)lroundf((float)AI32(4) * sx), y = (int)lroundf((float)AI32(5) * sy);
+                int w = (int)lroundf((float)AI32(6) * sx), h = (int)lroundf((float)AI32(7) * sy);
+                if (xoff < 0) xoff = 0; if (yoff < 0) yoff = 0;
+                if (x < 0) x = 0; if (y < 0) y = 0;
+                if (xoff + w > g_pb_copy_scaled[idx].tw) w = g_pb_copy_scaled[idx].tw - xoff;
+                if (yoff + h > g_pb_copy_scaled[idx].th) h = g_pb_copy_scaled[idx].th - yoff;
+                if (x + w > pw) w = pw - x;
+                if (y + h > ph) h = ph - y;
+                if (w > 0 && h > 0)
+                    glCopyTexSubImage2D(target, level, xoff, yoff, x, y, w, h);
+                return;
+            }
+        }
+    }
+    g_orig_pb_copy_sub(c);
+}
+static void w_pb_teximage(CPU *c)
+{
+    if (A32(0) == GL_TEXTURE_2D && AI32(1) == 0) {
+        GLint bound = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+        if (bound > 0) pb_copy_forget((GLuint)bound);
+    }
+    g_orig_pb_teximage(c);
+}
+static void w_pb_deltex(CPU *c)
+{
+    GLsizei n = AI32(0);
+    const GLuint *ids = (const GLuint *)APTR(1);
+    if (ids && n > 0)
+        for (GLsizei i = 0; i < n; i++) pb_copy_forget(ids[i]);
+    g_orig_pb_deltex(c);
+}
+void glx_install_desktop_pbuffer_scale(void)
+{
+    if (g_desktop_pb_scale_enabled || stereo_enabled()) return;
+    g_desktop_pb_scale_enabled = 1;
+    for (unsigned i = 0; i < HLE_COUNT; i++) {
+        const char *n = hle_name((HleId)i);
+        if (!n || !g_hle_handlers[i]) continue;
+        if (!strcmp(n, "glViewport") && !g_orig_pb_viewport) { g_orig_pb_viewport = g_hle_handlers[i]; g_hle_handlers[i] = w_pb_viewport; }
+        else if (!strcmp(n, "glScissor") && !g_orig_pb_scissor) { g_orig_pb_scissor = g_hle_handlers[i]; g_hle_handlers[i] = w_pb_scissor; }
+        else if (!strcmp(n, "glCopyTexSubImage2D") && !g_orig_pb_copy_sub) { g_orig_pb_copy_sub = g_hle_handlers[i]; g_hle_handlers[i] = w_pb_copy_sub; }
+        else if (!strcmp(n, "glTexImage2D") && !g_orig_pb_teximage) { g_orig_pb_teximage = g_hle_handlers[i]; g_hle_handlers[i] = w_pb_teximage; }
+        else if (!strcmp(n, "glDeleteTextures") && !g_orig_pb_deltex) { g_orig_pb_deltex = g_hle_handlers[i]; g_hle_handlers[i] = w_pb_deltex; }
+    }
+    fprintf(stderr, "[glX] desktop pbuffer & blur copy resolution scaling enabled\n");
+}
+#else
+void glx_install_desktop_pbuffer_scale(void) {}
+#endif
 
 void hle_register_glx_posix(void)
 {

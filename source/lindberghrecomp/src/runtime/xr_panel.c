@@ -9,7 +9,7 @@ void xp_items(const XpPanel *menu,const LgXrSettings *cfg,int hand,int hud_locke
     static const char *const sight[] = { "Point shooting", "Red dot", "Holographic" };
     static const char *const laser[] = { "Laser and dot", "Dot only", "Off" };
     static const char *const labels[XP_COUNT] = {
-        "Sight", "Laser", "Game crosshair", "Gun model", "Gun hand", "Dual wield", "Show stats", "Screen distance", "HUD position", "Display rate", "Resolution per eye",
+        "Sight", "Laser", "Game crosshair", "Gun model", "Gun hand", "Dual wield", "Show stats", "Screen distance", "HUD position", "Aim border", "Display rate", "Resolution per eye",
         "Foveation", "Coins", "Insert a coin", "Recentre view", "Arcade Test button (select)",
         "Arcade Service button (next)", "Off-screen reload", "Blood splatter", "Reset game", "Close" };
     for (int i = 0; i < XP_COUNT; i++) { it[i].label = labels[i]; it[i].value[0] = 0; }
@@ -23,10 +23,14 @@ void xp_items(const XpPanel *menu,const LgXrSettings *cfg,int hand,int hud_locke
     snprintf(it[XP_OFFSCREEN].value,40,"%s",cfg->offscreen_reload?"On":"Off");
     snprintf(it[XP_BLOOD].value,40,"%s",cfg->blood_splatter?"Enhanced":"Original");
     snprintf(it[XP_STATS].value, 40, "%s", cfg->show_stats ? "On" : "Off");
-    snprintf(it[XP_SCREEN].value, 40, "%.1f m", cfg->screen);
+    if (cfg->screen == 3.0f)
+        snprintf(it[XP_SCREEN].value, sizeof it[XP_SCREEN].value, "%s", "3m (Default)");
+    else
+        snprintf(it[XP_SCREEN].value, sizeof it[XP_SCREEN].value, "%.1f m", cfg->screen);
     if (!hud_locked) snprintf(it[XP_HUD].value, 40, "With the screen");
     else if (cfg->hud_pitch == 0) snprintf(it[XP_HUD].value, 40, "Centre");
     else snprintf(it[XP_HUD].value, 40, "%s %d deg", cfg->hud_pitch < 0 ? "Down" : "Up", abs(cfg->hud_pitch));
+    snprintf(it[XP_AIM_BORDER].value,40,"%s",cfg->show_aim_border?"On":"Off");
     snprintf(it[XP_RATE].value, 40, "%d Hz", cfg->refresh);
     char res[24];
     if (cfg->width) snprintf(res, sizeof res, "%d x %d", cfg->width, cfg->resolution);
@@ -54,8 +58,18 @@ unsigned xp_choose(XpPanel *p,LgXrSettings *cfg,int *hand,int item,const float *
     case XP_DUAL:cfg->dual=!cfg->dual;break;
     case XP_STATS:cfg->show_stats=!cfg->show_stats;break;
     case XP_SCREEN:{int k=0;while(k<5&&screens[k]<=cfg->screen+.01f)++k;cfg->screen=screens[k%5];effects|=XP_SCREEN_CHANGED;break;}
+    case XP_AIM_BORDER:cfg->show_aim_border=!cfg->show_aim_border;break;
     case XP_HUD:{static const int pitches[]={0,-10,-20,-30,10};int k=0;while(k<5&&pitches[k]!=cfg->hud_pitch)++k;cfg->hud_pitch=pitches[(k+1)%5];effects|=XP_HUD_CHANGED;break;}
-    case XP_RATE:if(nrates){int k=0;while(k<nrates&&rates[k]<=cfg->refresh+.5f)++k;cfg->refresh=(int)(rates[k%nrates]+.5f);effects|=XP_RATE_CHANGED;}break;
+    case XP_RATE: {
+        static const float fallback_rates[] = { 60.0f, 72.0f, 80.0f, 90.0f, 120.0f };
+        const float *rl = nrates ? rates : fallback_rates;
+        int rn = nrates ? nrates : 5;
+        int k = 0;
+        while (k < rn && rl[k] <= cfg->refresh + 0.5f) ++k;
+        cfg->refresh = (int)(rl[k % rn] + 0.5f);
+        effects |= XP_RATE_CHANGED;
+        break;
+    }
     case XP_RES:{/* smaller sizes at the headset's proportions, then its panel */
         static const int sizes[][2]={{0,1216},{0,1440},{0,1680},{0,1920},{LG_XR_NATIVE_WIDTH,LG_XR_NATIVE_HEIGHT}};int k=0;
         while(k<5&&(sizes[k][1]<cfg->resolution||(sizes[k][1]==cfg->resolution&&sizes[k][0]<=cfg->width)))++k;

@@ -125,8 +125,9 @@ static void achievement_draw(int w,int h)
     if(!panel)glGenTextures(1,&panel);
     if(changed)achievement_toast_texture(panel,current);
     GLuint star=achievement_star_texture(current==10?2:current==11?1:0);
-    float scale=h/1080.0f;if(scale<0.65f)scale=0.65f;
-    float x=w-660*scale,y=h*0.065f;
+    int vw=g_vp_w>0?g_vp_w:w,vh=g_vp_h>0?g_vp_h:h;
+    float scale=vh/1080.0f;if(scale<0.65f)scale=0.65f;
+    float x=g_vp_x+vw-660*scale,y=(h-g_vp_y-vh)+vh*0.065f;
     glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);glColor4f(1,1,1,1);
     glBindTexture(GL_TEXTURE_2D,panel);pause_quad(x,y,620*scale,136*scale,0);
     if(star){glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,star);pause_quad(x+10*scale,y+24*scale,88*scale,88*scale,0);}

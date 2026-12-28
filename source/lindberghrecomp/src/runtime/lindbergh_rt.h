@@ -306,6 +306,8 @@ void       host_viewport_scale(int *x, int *y, int *w, int *h);
 void       host_viewport_unscale(int rect[4]);
 void       host_window_title(const char *title);
 void       host_pace_fps(int fps);
+void       host_pace_override_fps(int fps);
+void       glx_install_desktop_pbuffer_scale(void);
 void       host_gun_map(void (*fn)(int *x, int *y));   /* sight position -> the gun reading for it */
 void       segaapi_master_gain(float g);          /* the libsegaapi mix, before its limiter */                 /* hold the game to fps (it relied on vsync) */
 void       host_aim_default(double sx, double ox, double sy, double oy);  /* sight = s*pointer + o, set before the settings load */
