@@ -2,6 +2,12 @@
 
 **Windows OpenXR setup.** Select **Yes** when Setup asks to build the optional VR version. If the MINGW64 SDK is missing, Setup downloads the archived MSYS2 OpenXR SDK 1.1.62-1, verifies its size and SHA-256, and installs it in the builder's isolated toolchain. A complete existing SDK is reused. For desktop only, select **No**. Playing in VR requires a compatible headset and an active OpenXR runtime.
 
+## Verifying Windows downloads
+
+Microsoft Defender SmartScreen may warn about a new or unsigned build. Download from [this project's Releases](https://github.com/davidptrssvea/HOTD4-recomp/releases). In PowerShell, run `Get-FileHash .\YOUR-FILE -Algorithm SHA256` with the actual filename and compare it with the matching SHA-256 entry. If it differs, do not run the file.
+
+For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/HOTD4-recomp` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
+
 ## Windows portable build tools
 
 - **Standard** keeps the build tools and Setup logs in %LOCALAPPDATA%\HOTD4-Builder.
