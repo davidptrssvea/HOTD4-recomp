@@ -1,23 +1,29 @@
 {
-  "tag": "v1.3.49-preview.1",
-  "commit": "886caaf59b2468e943a56170d7957ed8418dd0c3",
-  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/51973372558",
+  "tag": "v1.3.49",
+  "commit": "eb8e5f1aeeaaa8c54225c7a886e4aaca019fd975",
+  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/52597401488",
   "private": false,
   "success": true,
-  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.49-preview.1",
+  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.49",
   "assets": [
     {
-      "name": "HOTD4-Local-Builder-v1.3.49-preview.1.zip",
-      "sha256": "ea5dbef610a836774094aea499fb416a778d142a1fa6638bfa8c3fa311eac295",
-      "size": 7816674,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-83d2a48e279fc0c57a60/HOTD4-Local-Builder-v1.3.49-preview.1.zip"
+      "name": "HOTD4-Local-Builder-v1.3.49.zip",
+      "sha256": "cfcddb507552b47e647c721554e7c40db1b7ab6afe1f6ad54a12c0edef8ead42",
+      "size": 7817484,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-de95960448e21b86c147/HOTD4-Local-Builder-v1.3.49.zip"
     },
     {
       "name": "SHA256SUMS.txt",
-      "sha256": "1750203faa5da9457e8433c270d4c0569560f3dcb745c4e0733f9b286f663645",
-      "size": 108,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-83d2a48e279fc0c57a60/SHA256SUMS.txt"
+      "sha256": "0a2b0908a967407b9e697c873b1cef8f6fd151f2beb2e4db54100b05b91bf01d",
+      "size": 207,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-de95960448e21b86c147/SHA256SUMS.txt"
+    },
+    {
+      "name": "No-Artwork-HOTD4-Local-Builder-v1.3.49.zip",
+      "sha256": "9825c16a109254a327cd891103158346886abe8ead52633f7e2c31aaafbf5f21",
+      "size": 5170419,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-de95960448e21b86c147/No-Artwork-HOTD4-Local-Builder-v1.3.49.zip"
     }
   ],
-  "prerelease": true
+  "prerelease": false
 }
