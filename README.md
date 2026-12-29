@@ -310,3 +310,11 @@ On 16:9 displays the weak-point target uses its projected screen position. Playe
 Run **Setup.cmd**, select the extracted game dump and a writable destination, then check **Portable installation**. For unattended setup, pass `-Portable` with `-DumpPath` and `-InstallDir`. Keep the entire installation folder together, including `portable.flag` and `Local`. Start the installed launcher after moving the folder. The portable game library is separate from the Windows library. Use Locate again for games on other drives if their drive letters change.
 
 Windows may still use temporary files on the host. See [Windows portable build tools](#windows-portable-build-tools) for cache and log locations.
+
+## Rev. A ending guide (spoilers)
+
+For **Pandora's Box**, finish full runs and see all four endings. Chapter Select does not count. The top two final rank tiers qualify for the special endings. In co-op, one active player qualifying is enough. The game randomly picks between G and the Mystery Man. The final selector does not check the route directly.
+
+The six chapter grades contribute to a separate rank total. The cutoff is **49 rank points**. An S contributes 10 and an A contributes 8, so one S plus five A grades is enough (50). Six A grades total 48. A raw score of 300,000 alone does not guarantee a special ending.
+
+For lower ranks the game uses the last digit of the active players' combined final score. A 0 or 3 selects one Goldman ending, and the other digits select the other.

@@ -11,7 +11,7 @@
         @('CUT THE WIRE','During CHAPTER 2, cut the wire and let the enemies fall.','bronze'),
         @('BONUS EXPLORER','Find a secret room.','bronze'),
         @('GET THE BUS','Shoot and destroy the BUS.','bronze'),
-        @("PANDORA'S BOX",'See all 4 endings of THE HOUSE OF THE DEAD 4.','gold'),
+        @("PANDORA'S BOX",'See all four endings in full runs. Finish in either of the top two rank tiers for a random G or Mystery Man ending. Other ranks lead to the two Goldman endings.','gold'),
         @('TOP AGENT','Get RANK 2 or above in Final Result.','silver')
     )
     $unlocked=@{};$endingMask=0

@@ -47,9 +47,12 @@ static void achievement_wire_cut(CPU *c)
     achievement_call(c,ach_wire);
     if(cut)host_achievement_unlock(7);
 }
-static void achievement_item_gotten(CPU *c)
+/* Rev. A: Main calls ItemGet with the object on the guest stack once
+ * its hit threshold is met. Case 10 awards the bus bonus. ItemGotten is
+ * a later animation callback and is not required for that award. */
+static void achievement_item_get(CPU *c)
 {
-    uint32_t item=c->eax;
+    uint32_t item=rd32(c->esp);
     int bus=achievement_playing() && item && rd32(item+0x118)==10;
     achievement_call(c,ach_item);
     if(bus)host_achievement_unlock(9);
@@ -98,7 +101,7 @@ static void install_achievements(void)
     count+=achievement_hook("_ZN8CGameMgr18GM_STGCLRINIT_funcEv",achievement_chapter_clear,&ach_clear);
     count+=achievement_hook("_ZN10CST1BOSSAI11ColliHitMsgEP11HitMsgParam",achievement_grenade_hit,&ach_grenade);
     count+=achievement_hook("_ZN8CCRANE017DeatachEv",achievement_wire_cut,&ach_wire);
-    count+=achievement_hook("_ZN13CItemBoxInner10ItemGottenEv",achievement_item_gotten,&ach_item);
+    count+=achievement_hook("_ZN13CItemBoxInner7ItemGetEv",achievement_item_get,&ach_item);
     count+=achievement_hook("_ZN7CEvtMgr13EVENT_IF_funcEiPij",achievement_secret_if,&ach_if);
     count+=achievement_hook("_ZN7CEvtMgr24EVENT_ARTICLECREATE_funcEiPij",achievement_secret_cache,&ach_article);
     count+=achievement_hook("_Z21CalcPlayerRankingInfoP17TPLRANKPLAYERINFOi",achievement_final_rank,&ach_rank);

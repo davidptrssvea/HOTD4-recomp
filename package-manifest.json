@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "686185c656363ae12160e8a815bc10cf3e3a33a14e89be63d8bacbf494214f29"
+      "sha256": "48a2270ea593e1e932394e6008e60e141d121166466e5556c4de495a3c360333"
     },
     {
       "path": "RELEASE-NOTES.md",
@@ -39,7 +39,7 @@
     },
     {
       "path": "source/games/hotd4/src/achievement_hooks.h",
-      "sha256": "bb0ab7346488726f3c4dc2414d3951a2bb3a4a3b53377eeb518920700cf902c8"
+      "sha256": "aba0511e6cd80b9d38a898533a15d49b8b6b87f190b36039c8b2fd4aef06f895"
     },
     {
       "path": "source/games/hotd4/src/android_main.c",
@@ -47,7 +47,7 @@
     },
     {
       "path": "source/games/hotd4/src/host.c",
-      "sha256": "b4b634412ce916e227c6d5a0caceb7bfe2dd85427b08cedb9a90c8bcd34d6256"
+      "sha256": "cde1ace1f6e5024cabcbd191634fcd3d74e8627ce0b7fc015d2d2cdc993f535d"
     },
     {
       "path": "source/games/hotd4/src/hotd4_hd_textures.c",
@@ -275,7 +275,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_sdl.c",
-      "sha256": "6f5cd1b7fae1426db7254da4d42c69bce864bdd495634d58c6907c3c398a4439"
+      "sha256": "956c54b19ba10500bf2d9d1ebaf77a6fe7697fc73f5be562e01cb09a4c6d8447"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/host_settings.c",
@@ -307,7 +307,7 @@
     },
     {
       "path": "source/lindberghrecomp/src/runtime/input_options.h",
-      "sha256": "3054581af780db716ddcde23056465a4b0250e0da6fe2131446e4f9a7c2182fe"
+      "sha256": "e1385bbb13fa2e8f01714a70dc8c5a289640712eca5f28cff8d7ba207e09f613"
     },
     {
       "path": "source/lindberghrecomp/src/runtime/keyboard_aim.h",
@@ -639,7 +639,7 @@
     },
     {
       "path": "ui/Play HOTD4.cmd",
-      "sha256": "dd05a04390cf0b20bc18489311ab2457dde2ec08f89655a0cfae262e88873072"
+      "sha256": "54f71c50a510edc37fbe7ec446cdfcf32becf7fbe1ccfcd16aefb6b45b8460ca"
     },
     {
       "path": "ui/achievement-assets/bronze.png",
@@ -1523,7 +1523,7 @@
     },
     {
       "path": "ui/hotd4-achievements.ps1",
-      "sha256": "c1b1d1813de59b96f8d35ee7bd195ebcac22786cb5a93190c76d09fc547404df"
+      "sha256": "2ef3f6d3d41225c92bc12baaefa6d5bd062143321e47d7a89c13a84be9cba3bb"
     },
     {
       "path": "ui/hotd4-controls.ps1",
@@ -1559,7 +1559,7 @@
     },
     {
       "path": "ui/hotd4-startmenu.ps1",
-      "sha256": "8927f94112a0e8b025b48986c410b41be1b26da482ed142db9ae7e0a1c382d76"
+      "sha256": "08794a74abe397515825bf3423a3cd8e82675a58a22b07247f7adbe7bceddf26"
     },
     {
       "path": "ui/lindbergh.ini",
