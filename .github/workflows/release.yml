@@ -38,6 +38,10 @@ jobs:
       - name: Test build progress and memory limits
         run: python .release/test_build_support.py -v
   publish:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     needs: windows-checks
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -98,3 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .release/publish.py
+      - name: Collect the exact files uploaded by the publisher
+        run: |
+          mkdir verified
+          cp ../*Local-Builder-*.zip ../SHA256SUMS.txt verified/
+          (cd verified && sha256sum --check SHA256SUMS.txt)
+      - name: Attest the release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'verified/*'
+          create-storage-record: false
