@@ -2,7 +2,7 @@
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-from build_support import run, build_jobs
+from build_support import run, build_jobs, cmake_paths
 ELF_VARIANTS = json.loads((ROOT/'tools/elf-variants.json').read_text(encoding='utf-8'))
 EXPECTED = ELF_VARIANTS['prepared_sha256']
 
@@ -189,28 +189,30 @@ def main():
    text,n=re.subn(r'static void th_glViewport\(CPU \*c\)\n\{.*?\n\}',lambda _:viewport_body,text,count=1,flags=re.S)
    if n!=1:raise ValueError('Operator viewport wrapper generation changed.')
    opthunk.write_text(text,encoding='utf-8');opmarker.write_text(signature)
- builds = {}
- for name, folder, game, openxr in [('hotd4-desktop.exe','build','hotd4',False),
-                                   ('hotd4-testmenu.exe','build-testmenu','hotd4test',False),
-                                   ('hotd4-vr.exe','build-openxr','hotd4',True)]:
-  if game=='hotd4test' and not operator_elf:
-   continue
-  if openxr and not a.openxr:
-   continue
-  build = ROOT/folder
-  run([bin/'cmake.exe','-S',source,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',
-       '-DCMAKE_C_FLAGS_RELEASE=','-DLINDBERGH_GAMES='+game,
-       '-DLINDBERGH_OPENXR='+('ON' if openxr else 'OFF'),'-DLINDBERGH_RENDERER=OPENGL',
-       '-DCMAKE_C_COMPILER='+str(bin/'gcc.exe'),'-DCMAKE_MAKE_PROGRAM='+str(bin/'ninja.exe'),
-       '-DCMAKE_PREFIX_PATH='+str(bin.parent)])
-  run([bin/'cmake.exe','--build',build,'--target',game,'--parallel',max(1,min(a.jobs,16))])
-  builds[name] = build/(game+'.exe')
- # Resolve runtime DLLs recursively, including the SDL compatibility layer.
- dlls=runtime_dlls(builds.values(),bin)
- out.mkdir(parents=True,exist_ok=True);app=out/'HOTD4_Recomp';app.mkdir(exist_ok=True)
- for name, executable in builds.items():
-  shutil.copy2(executable,app/name)
-  run([bin/'strip.exe',app/name])
+ with cmake_paths(ROOT, bin.parent) as (cmake_source, work, prefix):
+  compiler_bin = prefix/'bin'
+  builds = {}
+  for name, folder, game, openxr in [('hotd4-desktop.exe','build','hotd4',False),
+                                    ('hotd4-testmenu.exe','build-testmenu','hotd4test',False),
+                                    ('hotd4-vr.exe','build-openxr','hotd4',True)]:
+   if game=='hotd4test' and not operator_elf:
+    continue
+   if openxr and not a.openxr:
+    continue
+   build = work/folder
+   run([compiler_bin/'cmake.exe','-S',cmake_source,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',
+        '-DCMAKE_C_FLAGS_RELEASE=','-DLINDBERGH_GAMES='+game,
+        '-DLINDBERGH_OPENXR='+('ON' if openxr else 'OFF'),'-DLINDBERGH_RENDERER=OPENGL',
+        '-DCMAKE_C_COMPILER='+str(compiler_bin/'gcc.exe'),'-DCMAKE_MAKE_PROGRAM='+str(compiler_bin/'ninja.exe'),
+        '-DCMAKE_PREFIX_PATH='+str(prefix)])
+   run([compiler_bin/'cmake.exe','--build',build,'--target',game,'--parallel',max(1,min(a.jobs,16))])
+   builds[name] = build/(game+'.exe')
+  # Resolve runtime DLLs recursively, including the SDL compatibility layer.
+  dlls=runtime_dlls(builds.values(),bin)
+  out.mkdir(parents=True,exist_ok=True);app=out/'HOTD4_Recomp';app.mkdir(exist_ok=True)
+  for name, executable in builds.items():
+   shutil.copy2(executable,app/name)
+   run([bin/'strip.exe',app/name])
  for name,p in dlls.items():shutil.copy2(p,app/name)
  # No source game data was packaged: the following copies happen only here.
  if not a.stage_update:

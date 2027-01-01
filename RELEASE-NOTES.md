@@ -1,11 +1,12 @@
-# HOTD4 v1.3.50 for Windows
+# HOTD4 v1.3.51 for Windows
 
-- **Portable setup (#67)** now downloads verified build tools even when the folder path contains square brackets. If v1.3.49 stopped at step 3 of 6, extract this version into a fresh folder and run Setup.cmd with your existing Rev. A dump.
-- **Lightgun shake (#47)** now lets you choose a minimum vertical stroke of 6%, 9% or 12% of the screen height. In Settings > Graphics / Input, choose Lightgun (Raw Input) and enable vertical shake. Try 9% if normal aiming triggers reloads. The default stays at 6%. Shake pulses during grabs no longer receive the extra 15-frame reload extension.
-- **Crosshair visibility (#66)** has two independent desktop options under Graphics / Input. Hide the overlay during recorded video cutscenes, shake escapes, or both. Both options start off. The video option covers Sofdec footage and may leave the sight visible in scenes rendered by the game engine.
+## Fix for Portable setup and Sveakungen Arcade (issue #67)
 
-Save and restart after changing these options. Tests used simulated lightgun input in Rev. A. Feedback from physical lightguns is welcome.
+- Setup now handles square brackets in the Local Builder and compiler paths during step 5 of 6. This fixes the reported `ninja: error: unknown target 'hotd4'` failure and the related compiler detection error.
+- Setup gives CMake temporary paths and keeps your chosen installation and tool-cache folders in place. Normal paths keep using the existing build cache.
 
-## Updating from v1.3.49
+## How to retry
 
-Choose **Check for updates** or download the matching **HOTD4-Local-Builder-v1.3.50.zip** or **No-Artwork-HOTD4-Local-Builder-v1.3.50.zip**. Use the same edition to keep your menu style. Keep your existing installation, saved settings and custom artwork in place. Both editions require your own supported arcade data.
+If setup failed on v1.3.50, select **Download & run setup** again in Sveakungen Arcade or extract the new Local Builder into a fresh folder and run **Setup.cmd**. Select your original supported Rev. A dump, the same destination and the same tool storage option. You can keep the brackets and reuse your downloaded tools.
+
+Working installations do not need to be rebuilt for this installer fix. Both Standard and No-Artwork builders require your own game files.
