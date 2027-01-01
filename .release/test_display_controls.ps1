@@ -92,6 +92,18 @@ foreach($edition in @($edition)){
    if([IO.File]::ReadAllText($aspectPref).Trim() -ne $(if($script:Choose -eq '1'){'4:3'}else{'16:9'})){throw "$edition Settings did not save aspect"}
    & $show 'InputPage';$w.UpdateLayout()
   }
+  if($edition -eq 'Normal'){
+   foreach($name in 'HideMovie','HideGrab'){
+    if([int][bool]$ui[$name].IsChecked -ne [int]$script:Expected){throw "$name persistence failed"}
+    $ui[$name].IsChecked=$script:Choose -eq '1'
+   }
+   $ui.InputMode.SelectedItem=@($ui.InputMode.Items | Where-Object Tag -eq '2')[0]
+   $ui.GunShake.IsChecked=$true
+   $w.UpdateLayout()
+   if(!$ui.ShakeDistance.IsEnabled -or !$ui.ShakeDistance.IsVisible){throw 'Raw Input distance selector inaccessible'}
+   if($ui.ShakeDistance.SelectedIndex -ne (2*[int]$script:Expected)){throw 'Shake distance persistence failed'}
+   $ui.ShakeDistance.SelectedIndex=2*[int]$script:Choose
+  }
   foreach($item in $ui.VSync.Items){if([string]$item.Tag -eq $script:Choose){$ui.VSync.SelectedItem=$item}}
   $ui.VSync.BringIntoView();$w.UpdateLayout()
   $b=if($edition -eq 'EX'){$ui.GraphicsBack}else{$ui.SaveInput}

@@ -322,8 +322,16 @@ static int g_mouse_shake_active;
 static unsigned (*g_cab_button_filter)(unsigned);
 void host_cabinet_button_filter(unsigned (*filter)(unsigned)) { g_cab_button_filter = filter; }
 
+#ifdef HOTD4_DESKTOP_PAUSE
+void host_hotd4_movie_drawn(void) { movie_reticle_frame = g_frame; }
+int host_hotd4_raw_shake(void) { return input_active_mode == 2 && gun_shake_enabled; }
+#endif
+
 int host_mouse_shake(int active)
 {
+#ifdef HOTD4_DESKTOP_PAUSE
+    reticle_grab_active = active;
+#endif
     pthread_mutex_lock(&g_mouse_shake_mutex);
     int pulse;
     if (input_active_mode >= 2 || input_keyboard_active || input_gamepad_active) {
@@ -2896,6 +2904,11 @@ static void frame_gl(void *arg)
     maybe_screenshot();
     maybe_peek();
     int native_aim = hud_has_native_aim();
+#ifdef HOTD4_DESKTOP_PAUSE
+    /* Only suppress our overlay. The game, borders and score HUD keep drawing. */
+    native_aim |= (hide_movie_reticle && movie_reticle_frame == g_frame) ||
+                  (hide_grab_reticle && reticle_grab_active);
+#endif
     g_frame++;
 #if defined(LINDBERGH_OPENXR)
     xr_frame_begin();

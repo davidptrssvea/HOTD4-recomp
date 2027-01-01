@@ -1,11 +1,11 @@
-# HOTD4 v1.3.49 for Windows
+# HOTD4 v1.3.50 for Windows
 
-- **Get the Bus (#46)** now listens for the bus bonus when the game awards it. Existing achievements are preserved. Please collect the bus again in Chapter 4 if it was missed on an earlier version.
-- **Lightgun shake (#28, #47)** is available in the stable launcher as an optional preview. Select **Lightgun (Raw Input)** and enable **Vertical shake to reload / escape grabs (preview)**. Keep your aim on screen and move up, down and up quickly, at least 6% of the screen height per stroke. Button-only reports no longer interrupt the gesture. This option is off by default and requires absolute aim coordinates.
-- **Cutscenes (#56)** extend full-width widescreen video by two pixels per side at 1080p to cover potential edge artifacts. The original 4:3 presentation is unchanged.
-- **Justice wave effect (#57)** now uses the visible viewport when the game requests a larger screen copy. This brings the confirmed preview fix to stable, including improved graphics diagnostics for performance launches.
-- **Pandora's Box (#58)** has a clearer achievement hint. The [Rev. A ending guide](https://github.com/davidptrssvea/HOTD4-recomp/blob/v1.3.49/README.md#rev-a-ending-guide-spoilers) explains the rank and score rules. Ending logic is unchanged.
+- **Portable setup (#67)** now downloads verified build tools even when the folder path contains square brackets. If v1.3.49 stopped at step 3 of 6, extract this version into a fresh folder and run Setup.cmd with your existing Rev. A dump.
+- **Lightgun shake (#47)** now lets you choose a minimum vertical stroke of 6%, 9% or 12% of the screen height. In Settings > Graphics / Input, choose Lightgun (Raw Input) and enable vertical shake. Try 9% if normal aiming triggers reloads. The default stays at 6%. Shake pulses during grabs no longer receive the extra 15-frame reload extension.
+- **Crosshair visibility (#66)** has two independent desktop options under Graphics / Input. Hide the overlay during recorded video cutscenes, shake escapes, or both. Both options start off. The video option covers Sofdec footage and may leave the sight visible in scenes rendered by the game engine.
 
-Use **Check for updates** from v1.3.48 or download the matching Local Builder ZIP below. The No-Artwork edition keeps custom artwork. Both editions require your own supported arcade data. If you installed a preview separately, use Setup for that installation.
+Save and restart after changing these options. Tests used simulated lightgun input in Rev. A. Feedback from physical lightguns is welcome.
 
-Physical Sinden testing, the Chapter 4 trophy unlock in a full run and confirmation of the green-edge fix on affected hardware are still welcome.
+## Updating from v1.3.49
+
+Choose **Check for updates** or download the matching **HOTD4-Local-Builder-v1.3.50.zip** or **No-Artwork-HOTD4-Local-Builder-v1.3.50.zip**. Use the same edition to keep your menu style. Keep your existing installation, saved settings and custom artwork in place. Both editions require your own supported arcade data.

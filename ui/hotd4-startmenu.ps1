@@ -274,13 +274,20 @@ function Show-Hotd4StartMenu {
                         <ScrollViewer MaxHeight="350" VerticalScrollBarVisibility="Auto"><StackPanel>
                         <Label Content="Input Mode" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=InputMode}"/>
                         <ComboBox Height="36" Margin="0,4,0,6" Name="InputMode"/>
-                        <CheckBox Name="GunShake" Foreground="White" Margin="0,3,0,6" Content="Vertical shake to reload / escape grabs (preview)" ToolTip="Keep aim on screen. Move up, down and up quickly, at least 6% of the screen height per stroke."/>
+                        <CheckBox Name="GunShake" Foreground="White" Margin="0,3,0,6" Content="Vertical shake to reload / escape grabs (preview)" ToolTip="Keep aim on screen. Move up, down and up quickly, using the distance below."/>
+                        <ComboBox Name="ShakeDistance" Height="36" Margin="0,0,0,6" AutomationProperties.Name="Minimum vertical shake distance" IsEnabled="{Binding IsChecked, ElementName=GunShake}">
+                            <ComboBoxItem Tag="6" Content="Shake distance: 6% of screen height (default)"/>
+                            <ComboBoxItem Tag="9" Content="Shake distance: 9% (firmer movement)"/>
+                            <ComboBoxItem Tag="12" Content="Shake distance: 12% (least sensitive)"/>
+                        </ComboBox>
                         <CheckBox Name="GyroAim" Foreground="White" Margin="0,3,0,6" Content="Gyro aim on supported pads (click right stick to center)"/>
                         <TextBlock Name="KeyboardHelp" Text="Keyboard mode: P1 arrows + Right Ctrl / Right Shift / Right Alt; P2 WASD + Space / Q / E. Customize movement and actions in Key Bindings. Service: F10." TextWrapping="Wrap" FontSize="13" Foreground="#69E4BD" Margin="0,0,0,10" Visibility="Collapsed"/>
                         <Label Name="Gun1Label" Content="Player 1 Device" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=Gun1}"/>
                         <ComboBox Height="36" Margin="0,4,0,6" Name="Gun1"/>
                         <Label Name="Gun2Label" Margin="0,0,0,6" Content="Player 2 Device" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=Gun2}"/>
                         <ComboBox Height="36" Margin="0,4,0,6" Name="Gun2"/>
+                        <CheckBox Name="HideMovie" Foreground="White" Margin="0,4,0,6" Content="Hide crosshair during video cutscenes"/>
+                        <CheckBox Name="HideGrab" Foreground="White" Margin="0,0,0,8" Content="Hide crosshair during shake escapes"/>
                         <Label Content="Anti-Aliasing" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=AntiAliasing}"/>
                         <ComboBox Height="36" Margin="0,4,0,8" Name="AntiAliasing"/>
                         <DockPanel><CheckBox DockPanel.Dock="Right" Name="LowLatency" Content="Low Latency Mode" Foreground="#F0EFEB" VerticalAlignment="Center" ToolTip="Sample controls again just before the game reads them. Desktop only. Restart the game to apply."/><Label Content="V-Sync" Foreground="#F0EFEB" FontSize="15" Padding="0" Target="{Binding ElementName=VSync}"/></DockPanel>
@@ -474,7 +481,7 @@ function Show-Hotd4StartMenu {
 
     $controls = @{}
     foreach ($name in 'MainPage','ChapterPage','OptionsPage','Arcade','Chapters','Options','Quit','ChapterList',
-            'Gun1Label','SoloPlayer','SoloPlayerHint','GameplayPage','GameplayOpen','OffscreenReload','BloodSplatter','FreePlay','MuteCreditSounds','SaveGameplay','GameplayBack','BindingsPage','BindingsOpen','BindingsList','BindingsStatus','SaveBindings','BindingsBack','ResetBindings','CancelBinding','ControlSummary','ControlSummaryList','ChapterHelp','AaGuide','Achievements','ModelViewer','AchievementsPage','AchievementProgress','AchievementList','AchievementScroll','AchievementsBack','AchievementTotal','AchievementPercent','AchievementProgressFill','AchievementEndings','AchievementBronzeIcon','AchievementBronzeCount','AchievementSilverIcon','AchievementSilverCount','AchievementGoldIcon','AchievementGoldCount','AchievementAll','AchievementUnlocked','AchievementLocked','AchievementEmptyPanel','AchievementEmpty','AchievementEmptyHint','AchievementEmptyStar','InputGuide','CoopGuide','RawGuide','InputPage','InputOptions','InputMode','GunShake','GyroAim','GeneralInputHelp','KeyboardHelp','Gun1','Gun2','Gun2Label','AntiAliasing','VSync','LowLatency','Aspect','MouseSpeed','MouseSmoothing','SaveInput','InputBack','ChapterBack','OptionsBack','SaveOptions','Resolution','DisplayMode','Hud','CrosshairStyle','CrosshairSize','CrosshairColor','CrosshairPreview','CrosshairPreviewImage','CrosshairPreviewLabel','Sinden','SindenWidth','SindenFrame','SindenInner','Hint') {
+            'Gun1Label','SoloPlayer','SoloPlayerHint','GameplayPage','GameplayOpen','OffscreenReload','BloodSplatter','FreePlay','MuteCreditSounds','SaveGameplay','GameplayBack','BindingsPage','BindingsOpen','BindingsList','BindingsStatus','SaveBindings','BindingsBack','ResetBindings','CancelBinding','ControlSummary','ControlSummaryList','ChapterHelp','AaGuide','Achievements','ModelViewer','AchievementsPage','AchievementProgress','AchievementList','AchievementScroll','AchievementsBack','AchievementTotal','AchievementPercent','AchievementProgressFill','AchievementEndings','AchievementBronzeIcon','AchievementBronzeCount','AchievementSilverIcon','AchievementSilverCount','AchievementGoldIcon','AchievementGoldCount','AchievementAll','AchievementUnlocked','AchievementLocked','AchievementEmptyPanel','AchievementEmpty','AchievementEmptyHint','AchievementEmptyStar','InputGuide','CoopGuide','RawGuide','InputPage','InputOptions','InputMode','GunShake','ShakeDistance','HideMovie','HideGrab','GyroAim','GeneralInputHelp','KeyboardHelp','Gun1','Gun2','Gun2Label','AntiAliasing','VSync','LowLatency','Aspect','MouseSpeed','MouseSmoothing','SaveInput','InputBack','ChapterBack','OptionsBack','SaveOptions','Resolution','DisplayMode','Hud','CrosshairStyle','CrosshairSize','CrosshairColor','CrosshairPreview','CrosshairPreviewImage','CrosshairPreviewLabel','Sinden','SindenWidth','SindenFrame','SindenInner','Hint') {
         $controls[$name] = $window.FindName($name)
     }
 
@@ -622,6 +629,17 @@ function Show-Hotd4StartMenu {
         }
     }
     $gyroPath=Join-Path $RecompDir 'gyro-profile.txt'
+    $shakeDistancePath = Join-Path $RecompDir 'shake-distance.txt'
+    $controls.ShakeDistance.SelectedIndex=0
+    if([IO.File]::Exists($shakeDistancePath)){
+        $distance=[IO.File]::ReadAllText($shakeDistancePath).Trim()
+        foreach($item in $controls.ShakeDistance.Items){if($item.Tag -eq $distance){$controls.ShakeDistance.SelectedItem=$item}}
+    }
+    $reticlePrefs=@{HideMovie='hide-movie-reticle.txt';HideGrab='hide-grab-reticle.txt'}
+    foreach($name in $reticlePrefs.Keys){
+        $path=Join-Path $RecompDir $reticlePrefs[$name]
+        $controls[$name].IsChecked=[IO.File]::Exists($path) -and [IO.File]::ReadAllText($path).Trim() -eq '1'
+    }
     $shakePath = Join-Path $RecompDir 'vertical-shake.txt'
     $controls.GunShake.IsChecked=([IO.File]::Exists($shakePath) -and [IO.File]::ReadAllText($shakePath).Trim() -eq '1')
     $controls.GyroAim.IsChecked=([IO.File]::Exists($gyroPath) -and [IO.File]::ReadAllText($gyroPath).Trim() -eq '1')
@@ -630,6 +648,7 @@ function Show-Hotd4StartMenu {
         $mode=if($null -ne $controls.InputMode.SelectedItem){[string]$controls.InputMode.SelectedItem.Tag}else{'1'}
         $controls.KeyboardHelp.Visibility=if($mode -eq '5'){'Visible'}else{'Collapsed'}
         $controls.GunShake.Visibility=if($mode -eq '2'){'Visible'}else{'Collapsed'}
+        $controls.ShakeDistance.Visibility=$controls.GunShake.Visibility
         $controls.GyroAim.Visibility=if($mode -eq '6'){'Visible'}else{'Collapsed'}
         $controls.GeneralInputHelp.Text=if($mode -eq '6'){'Gamepad: either stick aims. RT / A shoots, X / LB reloads, LT / B throws a grenade, Y / RB changes fire mode, and Menu starts. Click the left stick for a credit. View pauses. Restart after changing input mode.'}elseif($mode -eq '5'){'Use arrows for P1 and WASD for P2. P1 Shoot / Reload / Grenade: Right Ctrl / Right Shift / Right Alt. P2: Space / Q / E. Coin / Start: 5 / 1 for P1, 6 / 2 for P2. Customize all keys in Key Bindings. Restart after changing input mode.'}else{$defaultInputHelp}
         $controls.Gun1.IsEnabled=$mode -in '2','3','4'
@@ -902,6 +921,10 @@ function Show-Hotd4StartMenu {
     $controls.InputBack.Add_Click({ & $showPage 'OptionsPage' })
     $controls.SaveInput.Add_Click({
         [IO.File]::WriteAllText((Join-Path $RecompDir 'low-latency.txt'),[string][int]$controls.LowLatency.IsChecked)
+        foreach($name in $reticlePrefs.Keys){
+            [IO.File]::WriteAllText((Join-Path $RecompDir $reticlePrefs[$name]),[string][int][bool]$controls[$name].IsChecked)
+        }
+        [IO.File]::WriteAllText($shakeDistancePath,[string]$controls.ShakeDistance.SelectedItem.Tag)
         [IO.File]::WriteAllText($shakePath,[string][int]$controls.GunShake.IsChecked)
         [IO.File]::WriteAllText($gyroPath,[string][int]$controls.GyroAim.IsChecked)
         foreach($field in 'InputMode','Gun1','Gun2','AntiAliasing','VSync','MouseSpeed','MouseSmoothing') {

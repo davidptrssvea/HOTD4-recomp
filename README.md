@@ -154,6 +154,12 @@ Filter the catalogue by **Enemies**, **Bosses**, **Players**, **Weapons**, **Env
 
 The bank and Sega NN format layouts were cross-checked against [Sega NN Tools](https://github.com/Argx2121/Sega_NN_tools).
 
+## Desktop crosshair and shake options
+
+Under **Graphics & Input**, you can hide the desktop crosshair during video cutscenes or shake escapes. Both options start off. The video setting follows Sofdec movie frames. It does not cover every in-engine scene.
+
+For **Lightgun (Raw Input)**, enable vertical shake and choose a minimum stroke distance. Start with **6%** of screen height. Try **9%** or **12%** if normal aiming triggers reloads. Keep the gun on screen and make three quick alternating vertical strokes. Save and restart to apply.
+
 ## High Scores
 
 The in-game display shows your current **P1 TOTAL**, a separate **P2 TOTAL** when the second player joins, and **HI-SCORE** from the arcade's own saved ranking. Totals accumulate across all six chapters of the current run; they are not separate records for each chapter. Chapter practice is labelled **P1/P2 PRACTICE** instead. Open **Pause > High Scores** to see all ten places with their original initials and scores. **Pause > Settings > Score Display** toggles the small in-game display; the choice is saved.

@@ -79,6 +79,7 @@ static void h_movie_wrap(CPU *c)
             if (!movie_slots[i].display) continue;
             for (unsigned j = 0; j < 3; ++j) {
                 if (movie_slots[i].plane[j] != (GLuint)bound) continue;
+                host_hotd4_movie_drawn();
                 glTexParameteri(GL_TEXTURE_2D, A32(1), GL_CLAMP_TO_EDGE);
                 return;
             }
@@ -286,10 +287,15 @@ static void install_gun_reload_policy(void)
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
 /* Rev A CPlayerMgr::GetCatchType checks these three grab/struggle flags.
  * Special has a different manager layout; never reuse its offsets here. */
-static int mouse_grab_shake(void)
+static int hotd4_grab_active(void)
 {
     uint32_t manager = rd32(0x0a7117a8u);
-    int caught = manager && (rd32(manager + 0x54) || rd32(manager + 0x74) || rd32(manager + 0x7c));
+    return manager && (rd32(manager + 0x54) || rd32(manager + 0x74) || rd32(manager + 0x7c));
+}
+
+static int mouse_grab_shake(void)
+{
+    int caught = hotd4_grab_active();
     int shake = host_mouse_shake(caught);
     return caught ? shake : -1;
 }
@@ -325,6 +331,10 @@ static void h_gun_accel(CPU *c)
     int shake = -1;
 #if defined(_WIN64) && !defined(LINDBERGH_OPENXR) && !defined(LINDBERGH_VULKAN)
     if (pl==host_solo_player()) shake = mouse_grab_shake();
+    /* The Raw Input gesture already emits a timed pulse. During a grab
+     * don't stretch every poll into another 15 frames of acceleration. */
+    if (host_hotd4_raw_shake() && hotd4_grab_active())
+        shake = !!(host_cabinet_buttons() & (pl ? CAB_P2_RELOAD : CAB_P1_RELOAD));
 #endif
     float v;
     if (shake >= 0) {

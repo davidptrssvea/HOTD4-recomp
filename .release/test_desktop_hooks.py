@@ -32,6 +32,9 @@ static uint32_t g_gun_adjust[2]={100,200};
 static unsigned host_cabinet_buttons(void) { return gun_shake_buttons(); }
 #ifdef _WIN64
 static int host_solo_player(void) { return 0; }
+static int caught;
+static int hotd4_grab_active(void) { return caught; }
+static int host_hotd4_raw_shake(void) { return gun_shake_enabled && input_active_mode==2; }
 static int mouse_grab_shake(void) { return -1; } /* raw input */
 #endif
 """ + accel + r"""
@@ -71,6 +74,33 @@ int main(void) {
     check_movie(1280,960,1,0,0);
     input_active_mode=2;
     gun_shake_enabled=1;
+    assert(!hide_movie_reticle && !hide_grab_reticle && !reticle_grab_active && movie_reticle_frame==~0u);
+    for(int threshold=6;threshold<=12;threshold+=3) {
+        gun_shake_percent=threshold;
+        for(int p=0;p<2;++p) {
+            for(int dist=threshold*10-1;dist<=threshold*10;++dist) {
+                memset(gun_shake,0,sizeof gun_shake);
+                for(int i=0;i<4;i++)gun_shake_report(p,1,1,400,400+(i%2)*dist,1600,1000,ticks+=80);
+                assert(gun_shake_buttons()==(dist==threshold*10 ? (1u<<p) : 0));
+            }
+#ifdef _WIN64
+            CPU c={64,300,304};
+            wr32(c.esp+16,g_gun_adjust[p]+12);
+            caught=0;
+            h_gun_accel(&c);
+            assert(rd32(c.eax));
+            caught=1;
+            h_gun_accel(&c);
+            assert(rd32(c.eax));
+            ticks+=60;
+            h_gun_accel(&c);
+            assert(!rd32(c.eax) && !rd32(c.edx));
+            caught=0;
+#endif
+        }
+    }
+    gun_shake_percent=6;
+    memset(gun_shake,0,sizeof gun_shake);
     for(int p=0;p<2;p++){
         for(int i=0;i<4;i++){
             gun_shake_report(p,1,1,400,400+(i%2)*65,1920,1080,ticks+=90);

@@ -9,9 +9,12 @@ static int input_keyboard_active;
 static int input_pref_mode, input_active_mode, input_pref_aa, input_pref_vsync, input_prefs_loaded;
 static int input_pref_solo,input_active_solo;
 static int raw_suspended;
-static int gun_shake_enabled;
+static int gun_shake_enabled, gun_shake_percent = 6;
+static int hide_movie_reticle, hide_grab_reticle;
+static unsigned movie_reticle_frame = ~0u;
+static int reticle_grab_active;
 /* Track vertical extrema in game coordinates. Three alternating strokes
- * of at least 6% of screen height distinguish a shake from one correction. */
+ * of the selected percentage of screen height distinguish a shake from one correction. */
 typedef struct {
     int valid, peak, direction, strokes;
     uint32_t start, pulse;
@@ -32,7 +35,7 @@ static void gun_shake_sample(GunShake *s, int y, int height, uint32_t now)
     int dy = y - s->peak;
     int sign = dy > 0 ? 1 : -1;
     if (sign != s->direction) {
-        if (abs(dy) * 100 < height * 6) return;
+        if (abs(dy) * 100 < height * gun_shake_percent) return;
         if (!s->strokes) s->start = now;
         s->direction = sign;
         if (++s->strokes == 3) {
@@ -128,6 +131,10 @@ static void input_options_load(void)
     if (!isfinite(input_mouse_speed) || input_mouse_speed <= 0.0f) input_mouse_speed = 1.0f;
     char value[32];
     gun_shake_enabled = input_read("vertical-shake.txt",value,sizeof value) && !strcmp(value,"1");
+    if (input_read("shake-distance.txt",value,sizeof value) &&
+        (!strcmp(value,"9") || !strcmp(value,"12"))) gun_shake_percent = atoi(value);
+    hide_movie_reticle = input_read("hide-movie-reticle.txt",value,sizeof value) && !strcmp(value,"1");
+    hide_grab_reticle = input_read("hide-grab-reticle.txt",value,sizeof value) && !strcmp(value,"1");
     input_pref_vsync=env_int("LINDBERGH_VSYNC",0);
     if(input_read("vsync-profile.txt",value,sizeof value))
         input_pref_vsync=!strcmp(value,"1");
