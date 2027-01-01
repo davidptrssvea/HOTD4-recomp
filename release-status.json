@@ -1,28 +1,28 @@
 {
-  "tag": "v1.3.50",
-  "commit": "735c46c10f79184a61dbd898396dc0563a0301d7",
-  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/53127571908",
+  "tag": "v1.3.51",
+  "commit": "f4e9685b6d1f28f0aa4d7ce0e3f9140d9162f939",
+  "run_url": "https://github.com/davidptrssvea/HOTD4-recomp/actions/runs/53176462109",
   "private": false,
   "success": true,
-  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.50",
+  "release_url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/tag/v1.3.51",
   "assets": [
     {
-      "name": "HOTD4-Local-Builder-v1.3.50.zip",
-      "sha256": "3b8c77400165ea26c2bb79662506c9c9cd972eed0b411a00bc1b498c41e11500",
-      "size": 7818636,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-67b01397f6cea267976d/HOTD4-Local-Builder-v1.3.50.zip"
+      "name": "HOTD4-Local-Builder-v1.3.51.zip",
+      "sha256": "0d21cc881a32464902fe7a62d70c7ae6b6e12d1df8f184bd074e792e94a6bd9b",
+      "size": 7819124,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-2d06fca864547230887d/HOTD4-Local-Builder-v1.3.51.zip"
     },
     {
       "name": "SHA256SUMS.txt",
-      "sha256": "e873ad6ba0fef7e716dc4d3812621c81708387ff421b97a1eacf3a7417092120",
+      "sha256": "9c8e3ca9003586e842b66a09f79d3af7d010c1338bf46d9b6b5c0b29f9f5a1c7",
       "size": 207,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-67b01397f6cea267976d/SHA256SUMS.txt"
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-2d06fca864547230887d/SHA256SUMS.txt"
     },
     {
-      "name": "No-Artwork-HOTD4-Local-Builder-v1.3.50.zip",
-      "sha256": "94dfabd8685886a6ffc7cb09bcce92decfe01f5a133f9d1e828958b28b6b2f9a",
-      "size": 5171594,
-      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-67b01397f6cea267976d/No-Artwork-HOTD4-Local-Builder-v1.3.50.zip"
+      "name": "No-Artwork-HOTD4-Local-Builder-v1.3.51.zip",
+      "sha256": "572337747317e0ace85dc17639ac6f476dac288248071472b4ce0de8d1e31d3c",
+      "size": 5172074,
+      "url": "https://github.com/davidptrssvea/HOTD4-recomp/releases/download/untagged-2d06fca864547230887d/No-Artwork-HOTD4-Local-Builder-v1.3.51.zip"
     }
   ],
   "prerelease": false
